@@ -37,7 +37,7 @@ const alternarTema = () => { setTema(getTema() === "escuro" ? "claro" : "escuro"
 const ACESSO_ABERTO = false;
 
 // ---------- estado ----------
-let user = null, papeis = [], escritorio = null;
+let user = null, papeis = [], escritorio = null, identidade = null;
 const STATUS = [["recebido", "Recebido", "Documentos recebidos"], ["conferido", "Conferido", "Documentos conferidos"], ["vistoria", "Vistoria", "Vistoria"],
   ["protocolado", "Protocolo", "Protocolado"], ["concluido", "Concluído", "Transferência concluída"]];
 const stRot = (s) => (STATUS.find((x) => x[0] === s) || [0, 0, "Enviado"])[2];
@@ -287,8 +287,80 @@ function cartaoPacote(p) {
     <div class="acoes"><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Abrir pacote</a><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Pendências${pend ? " (" + pend + ")" : ""}</a></div></div>`;
 }
 
+// ---------- identificação do responsável (nome completo + CPF + aceite do termo), obrigatória no 1º acesso ----------
+// O servidor também bloqueia (servidor/26_identidade_despachante.sql): esta tela só deixa o caminho claro. Depois de enviada, só o VTG corrige.
+const cpfDigitos = (v) => String(v || "").replace(/\D/g, "").slice(0, 11);
+const cpfFmt = (v) => { const d = cpfDigitos(v); let s = d.slice(0, 3); if (d.length > 3) s += "." + d.slice(3, 6); if (d.length > 6) s += "." + d.slice(6, 9); if (d.length > 9) s += "-" + d.slice(9, 11); return s; };
+const cpfOk = (v) => {
+  const d = cpfDigitos(v);
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  const dv = (n) => { let s = 0; for (let i = 0; i < n; i++) s += +d[i] * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
+  return dv(9) === +d[9] && dv(10) === +d[10];
+};
+const ERROS_IDENT = {
+  cpf_invalido: "CPF inválido. Confira os números.",
+  nome_invalido: "Informe o nome completo (nome e sobrenome, só letras).",
+  aceite_obrigatorio: "Para continuar é preciso aceitar o termo.",
+  cpf_indisponivel: "Não foi possível usar este CPF. Fale com o administrador do VTG.",
+  sem_termo: "Termo indisponível no momento. Tente novamente mais tarde.",
+};
+function telaIdentificacao(info) {
+  const t = (info && info.termo) || {};
+  const r = { nome: "", cpf: "" };
+  const caixa = (corpo) => { root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG"><div class="caixa" style="width:min(560px,100%)">${corpo}</div></div>`; };
+  const formulario = () => {
+    caixa(`<h1>Identificação do responsável</h1>
+      <p class="muted">Para o controle e a responsabilidade pelo uso desta conta, informe o <b>nome completo</b> e o <b>CPF</b> da pessoa responsável. Depois de enviados, só o VTG pode corrigir.</p>
+      <form id="f" autocomplete="off"><label>Nome completo</label><input name="nome" required maxlength="120" autocomplete="name" value="${esc(r.nome)}">
+      <label>CPF</label><input name="cpf" required inputmode="numeric" maxlength="14" autocomplete="off" placeholder="000.000.000-00" value="${esc(r.cpf)}">
+      <label>${esc(t.titulo || "Termo de responsabilidade")}${t.versao ? ` (versão ${esc(t.versao)})` : ""}</label>
+      <div style="max-height:220px;overflow:auto;white-space:pre-wrap;font-size:13px;line-height:1.45;border:1px solid var(--stroke);border-radius:10px;padding:10px 12px;background:var(--card2)" tabindex="0">${esc(t.texto || "")}</div>
+      <label style="display:flex;gap:8px;align-items:flex-start;color:var(--txt);margin-top:12px"><input type="checkbox" name="ok" style="width:auto;margin-top:3px"><span>Li e aceito o termo acima e declaro que os dados informados são verdadeiros.</span></label>
+      <div style="margin-top:14px;display:grid;gap:8px"><button type="submit">Continuar</button><button type="button" class="sec" id="sa">Sair</button></div><div id="aviso"></div></form>`);
+    const f = $("#f");
+    f.cpf.oninput = () => { f.cpf.value = cpfFmt(f.cpf.value); };
+    $("#sa").onclick = sair;
+    f.onsubmit = (ev) => {
+      ev.preventDefault();
+      r.nome = f.nome.value.replace(/\s+/g, " ").trim(); r.cpf = cpfFmt(f.cpf.value);
+      if (r.nome.length < 5 || !/\S+\s+\S+/.test(r.nome)) return msg($("#aviso"), ERROS_IDENT.nome_invalido);
+      if (!cpfOk(r.cpf)) return msg($("#aviso"), ERROS_IDENT.cpf_invalido);
+      if (!f.ok.checked) return msg($("#aviso"), ERROS_IDENT.aceite_obrigatorio);
+      revisar();
+    };
+  };
+  const revisar = () => {
+    caixa(`<h1>Confira seus dados</h1><p class="muted">Depois de confirmar não será possível alterar por aqui. Só o VTG corrige.</p>
+      <p><span class="muted">Nome completo</span><br><b>${esc(r.nome)}</b></p><p><span class="muted">CPF</span><br><b>${esc(r.cpf)}</b></p>
+      <div style="margin-top:14px;display:grid;gap:8px"><button id="cf">Confirmar e continuar</button><button class="sec" id="vl">Voltar e corrigir</button></div><div id="aviso"></div>`);
+    $("#vl").onclick = formulario;
+    $("#cf").onclick = async (ev) => {
+      const b = ev.currentTarget; b.disabled = true; msg($("#aviso"), "");
+      const { error } = await sb.rpc("despachante_identificar", { p_nome: r.nome, p_cpf: r.cpf, p_aceite: true });
+      if (error) {
+        const m = String(error.message || "");
+        if (m.includes("ja_identificado")) return rotear();
+        b.disabled = false;
+        const achou = Object.keys(ERROS_IDENT).find((k) => m.includes(k));
+        return msg($("#aviso"), achou ? ERROS_IDENT[achou] : "Não foi possível salvar agora. Tente novamente.");
+      }
+      identidade = null; rotear();
+    };
+  };
+  formulario();
+}
+
 async function despachante(sub, arg) {
   if (!papeis.includes("despachante")) return entrarNoPortal("despachante");
+  // sem identificação (nome + CPF + termo) o painel não abre; o servidor também recusa receber pacotes e aceitar vínculos
+  const { data: ident, error: eIdent } = await sb.rpc("despachante_identificacao");
+  if (eIdent) {
+    root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG"><div class="caixa"><h1>Não foi possível continuar</h1><p class="muted">Não conseguimos verificar a identificação da sua conta agora. Tente novamente.</p>
+      <div style="margin-top:14px;display:grid;gap:8px"><button id="tn">Tentar novamente</button><button class="sec" id="sa">Sair</button></div></div></div>`;
+    $("#tn").onclick = rotear; $("#sa").onclick = sair; return;
+  }
+  if (!ident?.identificado) return telaIdentificacao(ident);
+  identidade = ident;
   await Promise.all([carregarPacotes(), carregarVinculos()]);
   const emAnd = pacotes.filter((p) => p.status !== "concluido"), conc = pacotes.filter((p) => p.status === "concluido");
   const pendAll = pacotes.flatMap((p) => abertas(p).map((x) => ({ ...x, p })));
@@ -412,7 +484,10 @@ async function paginaPacote(token, P) {
 
 function paginaPerfil(P) {
   const e = escritorio || {};
-  P({ ativo: "perfil", titulo: "Perfil e configurações", sub: user.email || "", corpo: `<div style="max-width:520px">${cartaoCodigo()}</div><div class="cartao" style="max-width:520px"><h2>Escritório</h2>
+  const resp = identidade ? `<div class="cartao" style="max-width:520px;margin-bottom:16px"><h2>Responsável pela conta</h2>
+    <p><span class="muted">Nome completo</span><br><b>${esc(identidade.nome || "")}</b></p><p><span class="muted">CPF</span><br><b>${esc(identidade.cpf_mascarado || "")}</b></p>
+    <p class="muted small">Informado${identidade.aceite_em ? " em " + esc(dt(identidade.aceite_em)) : ""}, com o aceite do termo de responsabilidade. Para corrigir, fale com o VTG.</p></div>` : "";
+  P({ ativo: "perfil", titulo: "Perfil e configurações", sub: user.email || "", corpo: `<div style="max-width:520px">${cartaoCodigo()}</div>${resp}<div class="cartao" style="max-width:520px"><h2>Escritório</h2>
     <form id="pf"><label>Nome do escritório</label><input name="nome" required maxlength="80" value="${esc(e.nome || "")}"><label>Telefone</label><input name="tel" maxlength="30" value="${esc(e.telefone || "")}">
     <div style="display:grid;grid-template-columns:1fr 90px;gap:10px"><div><label>Cidade</label><input name="cid" maxlength="60" value="${esc(e.cidade || "")}"></div><div><label>UF</label><input name="uf" maxlength="2" value="${esc(e.uf || "")}"></div></div>
     <div style="margin-top:14px"><button type="submit">Salvar</button></div><div id="aviso"></div></form>
