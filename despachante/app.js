@@ -212,7 +212,7 @@ function portal({ perfil, nav, ativo, titulo, sub, corpo }) {
     <div class="main"><div class="topo"><div class="tit"><h1>${esc(titulo)}</h1><p>${esc(sub || "")}</p></div>
       <div class="tools"><button class="icobtn" id="tm" title="Alternar tema">${getTema() === "escuro" ? "☀" : "☾"}</button><span class="usuario"><span class="avatar">${esc(ini)}</span><span class="nome">Olá, ${esc(nome)}</span></span><button class="sec sm" id="sair">Sair</button></div></div>
       <div class="conteudo">${corpo}</div></div></div>
-    <nav class="tabbar">${nav.filter((n) => ["painel", "fila", "andamento", "pendencias", "perfil", "inicio"].includes(n[0])).map(([id, rot, ic]) => `<a href="#/${perfil}/${id}" class="${ativo === id ? "ativo" : ""}"><span class="i">${ico(ic, 20)}</span>${rot.split(" ")[0]}</a>`).join("")}</nav>`;
+    <nav class="tabbar">${nav.filter((n) => ["painel", "fila", "solicitacoes", "clientes", "perfil", "inicio"].includes(n[0])).map(([id, rot, ic]) => `<a href="#/${perfil}/${id}" class="${ativo === id ? "ativo" : ""}"><span class="i">${ico(ic, 20)}</span>${rot.split(" ")[0]}</a>`).join("")}</nav>`;
   $("#tm").onclick = alternarTema; $("#sair").onclick = sair;
 }
 
@@ -225,9 +225,39 @@ function vendedor() {
 
 // ====================== portal do despachante ======================
 const NAV_D = [["painel", "Painel", "home"], ["fila", "Fila de pacotes", "box"], ["andamento", "Em andamento", "refresh"], ["pendencias", "Pendências", "alert"],
-  ["concluidas", "Transferências concluídas", "check"], ["cobrancas", "Cobranças", "card", true], ["clientes", "Clientes", "users", true],
+  ["concluidas", "Transferências concluídas", "check"], ["solicitacoes", "Solicitações", "bell"], ["clientes", "Clientes", "users"], ["cobrancas", "Cobranças", "card", true],
   ["documentos", "Documentos", "file", true], ["relatorios", "Relatórios", "chart", true], ["perfil", "Perfil e configurações", "user"]];
-let pacotes = [], fotoUrl = {};
+let pacotes = [], fotoUrl = {}, vincs = [];
+
+// Vínculos com vendedores (o vendedor pede pelo código; o despachante aprova aqui). Tudo é decidido no banco.
+async function carregarVinculos() {
+  const { data, error } = await sb.rpc("meus_vinculos");
+  vincs = error ? [] : (data || []).filter((v) => v.minha_funcao === "despachante");
+  return !error;
+}
+const pendentesVinc = () => vincs.filter((v) => v.status === "pendente");
+const ativosVinc = () => vincs.filter((v) => v.status === "ativo");
+const erroVinc = (e) => { const m = (e && e.message) || ""; return /nao_encontrado/.test(m) ? "Este pedido já foi tratado ou cancelado." : /sem_permissao/.test(m) ? "Esta conta não tem perfil de despachante." : "Não foi possível agora. Tente de novo."; };
+
+// Cartão com o código único do despachante (é o que o vendedor digita no app).
+function cartaoCodigo() {
+  const c = escritorio?.codigo || "";
+  return `<div class="cartao" style="margin-bottom:16px"><div class="cab"><h2>Seu código de despachante</h2></div>
+    <p class="muted small" style="margin-top:0">Passe este código ao vendedor. Ele digita no app do VTG, você aprova o pedido em “Solicitações” e abre um canal exclusivo entre vocês: pacotes direto no seu painel e chat.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><code id="cod" style="font-size:26px;font-weight:800;letter-spacing:3px;padding:8px 14px;border:1px dashed var(--stroke);border-radius:10px;user-select:all">${esc(c || "—")}</code>
+      <button class="sec sm" id="ccod">Copiar</button><button class="sec sm" id="rcod">Gerar novo código</button></div>
+    <p class="muted small" style="margin-bottom:0">Se o código vazar, gere outro: o antigo deixa de funcionar na hora e os vínculos já aprovados continuam.</p><div id="avcod"></div></div>`;
+}
+function ligarCodigo() {
+  const c = $("#ccod"); if (!c) return;
+  c.onclick = async () => { try { await navigator.clipboard.writeText(escritorio?.codigo || ""); c.textContent = "Copiado!"; } catch { c.textContent = "Selecione e copie"; } };
+  $("#rcod").onclick = async () => {
+    if (!confirm("Gerar um novo código? O código atual deixa de funcionar. Vínculos já aprovados não são afetados.")) return;
+    const { data, error } = await sb.rpc("regenerar_meu_codigo");
+    if (error || !data) return msg($("#avcod"), "Não foi possível gerar o código agora.");
+    await carregarPerfil(); rotear();
+  };
+}
 
 async function carregarPacotes() {
   try { await sb.rpc("receber_do_escritorio"); } catch {}
@@ -259,10 +289,10 @@ function cartaoPacote(p) {
 
 async function despachante(sub, arg) {
   if (!papeis.includes("despachante")) return entrarNoPortal("despachante");
-  await carregarPacotes();
+  await Promise.all([carregarPacotes(), carregarVinculos()]);
   const emAnd = pacotes.filter((p) => p.status !== "concluido"), conc = pacotes.filter((p) => p.status === "concluido");
   const pendAll = pacotes.flatMap((p) => abertas(p).map((x) => ({ ...x, p })));
-  const nav = NAV_D.map((n) => { const m = [...n]; if (n[0] === "fila") m[4] = pacotes.length || ""; if (n[0] === "pendencias") m[4] = pendAll.length || ""; return m; });
+  const nav = NAV_D.map((n) => { const m = [...n]; if (n[0] === "fila") m[4] = pacotes.length || ""; if (n[0] === "pendencias") m[4] = pendAll.length || ""; if (n[0] === "solicitacoes") m[4] = pendentesVinc().length || ""; return m; });
   const P = (o) => portal({ perfil: "despachante", nav, ...o });
   if (sub === "painel") {
     const hoje = pacotes.filter((p) => mesmoDia(p.recebido_em)), hojeOk = hoje.filter((p) => p.status === "concluido").length;
@@ -270,6 +300,8 @@ async function despachante(sub, arg) {
     const urg = pendAll.filter((x) => x.urgente).length, aguard = pacotes.filter((p) => p.status === "recebido").length;
     pendAll.sort((a, b) => new Date(b.em) - new Date(a.em));
     P({ ativo: "painel", titulo: "Painel do despachante", sub: "Acompanhe transferências, pacotes e pendências.", corpo: `
+      ${pendentesVinc().length ? `<div class="banner" style="border-color:var(--warn)"><span class="ico">${ico("bell", 34)}</span><div class="t"><b>${pendentesVinc().length} solicitação(ões) de vínculo</b><span class="muted">Vendedores pedindo para trabalhar com você.</span></div><a class="btn" href="#/despachante/solicitacoes">Analisar</a></div>` : ""}
+      ${cartaoCodigo()}
       <div class="banner"><span class="ico">${ico("box", 34)}</span><div class="t"><b>Fila de pacotes</b><span class="muted">Pacotes recebidos e documentação pendente.</span></div><a class="btn" href="#/despachante/fila">Ver fila completa</a></div>
       <div class="kpis">
         <div class="kpi"><div class="l">Pacotes hoje</div><div class="v">${hoje.length}</div><div class="s ok">${hojeOk} completos</div></div>
@@ -283,6 +315,7 @@ async function despachante(sub, arg) {
       <div class="cartao"><div class="cab"><h2>Pacotes em andamento <span class="pill">${emAnd.length} processos</span></h2><a href="#/despachante/andamento">Ver todos →</a></div>
         <div class="pacotes">${emAnd.slice(0, 3).map(cartaoPacote).join("") || '<p class="muted">Nenhum pacote em andamento. Em “Fila de pacotes”, cole o link recebido do vendedor.</p>'}</div></div>
       <div class="cartao" style="margin-top:16px"><div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap"><h2 style="margin:0">Etapas da transferência</h2>${etapas("conferido")}</div></div>` });
+    ligarCodigo();
     $("#ck").onclick = () => modal(`<h2>Checklist da transferência</h2><ul style="line-height:1.9;padding-left:18px"><li>CNH do vendedor e do comprador</li><li>Comprovante de endereço do comprador</li><li>CRV / ATPV-e assinado</li><li>Dados do veículo conferidos (placa, chassi, Renavam)</li><li>Débitos e multas verificados</li><li>Vistoria, quando exigida</li><li>Taxas e comprovantes de pagamento</li><li>Protocolo registrado</li></ul>`);
     return;
   }
@@ -300,6 +333,9 @@ async function despachante(sub, arg) {
     P({ ativo: "pendencias", titulo: "Pendências", sub: `${pendAll.length} em aberto`, corpo: `<div class="cartao">${pendAll.map((x) => `<a class="item" style="color:inherit;text-decoration:none" href="#/despachante/pacote/${x.p.token}"><span class="dot ${x.urgente ? "r" : "a"}"></span><b>${esc(titPacote(x.p))}</b><span class="muted">${esc(x.p.ficha?.veiculo?.placa || "")}</span><span style="flex:1">${esc(x.texto)}</span><span class="muted small">${dt(x.em)}</span></a>`).join("") || '<p class="muted">Nenhuma pendência aberta.</p>'}</div>` });
     return;
   }
+  if (sub === "solicitacoes") return paginaSolicitacoes(P);
+  if (sub === "clientes") return paginaClientes(P);
+  if (sub === "chat") return paginaChat(arg, P);
   if (sub === "pacote") return paginaPacote(arg, P);
   if (sub === "perfil") return paginaPerfil(P);
   const t = (NAV_D.find((n) => n[0] === sub) || [0, "Em breve"])[1];
@@ -376,16 +412,88 @@ async function paginaPacote(token, P) {
 
 function paginaPerfil(P) {
   const e = escritorio || {};
-  P({ ativo: "perfil", titulo: "Perfil e configurações", sub: user.email || "", corpo: `<div class="cartao" style="max-width:520px"><h2>Escritório</h2>
+  P({ ativo: "perfil", titulo: "Perfil e configurações", sub: user.email || "", corpo: `<div style="max-width:520px">${cartaoCodigo()}</div><div class="cartao" style="max-width:520px"><h2>Escritório</h2>
     <form id="pf"><label>Nome do escritório</label><input name="nome" required maxlength="80" value="${esc(e.nome || "")}"><label>Telefone</label><input name="tel" maxlength="30" value="${esc(e.telefone || "")}">
     <div style="display:grid;grid-template-columns:1fr 90px;gap:10px"><div><label>Cidade</label><input name="cid" maxlength="60" value="${esc(e.cidade || "")}"></div><div><label>UF</label><input name="uf" maxlength="2" value="${esc(e.uf || "")}"></div></div>
     <div style="margin-top:14px"><button type="submit">Salvar</button></div><div id="aviso"></div></form>
     <h2 style="margin-top:22px">Aparência</h2><button class="sec" id="tm2">Alternar tema claro/escuro</button></div>` });
-  $("#tm2").onclick = alternarTema;
+  $("#tm2").onclick = alternarTema; ligarCodigo();
   $("#pf").onsubmit = async (ev) => { ev.preventDefault(); const f = ev.target;
     const { error } = await sb.from("escritorios").upsert({ nome: f.nome.value.trim(), telefone: f.tel.value.trim(), cidade: f.cid.value.trim(), uf: f.uf.value.trim().toUpperCase() });
     if (error) return msg($("#aviso"), "Não foi possível salvar agora.");
     await carregarPerfil(); msg($("#aviso"), "Salvo.", "ok"); };
+}
+
+// ====================== vínculos: solicitações, clientes e chat exclusivo ======================
+const quando = (iso) => (iso ? dt(iso) : "");
+
+function paginaSolicitacoes(P) {
+  const pend = pendentesVinc();
+  const encerradas = vincs.filter((v) => v.status === "recusado").slice(0, 10);
+  P({ ativo: "solicitacoes", titulo: "Solicitações de vínculo", sub: `${pend.length} aguardando sua aprovação`, corpo: `
+    <div class="cartao" style="margin-bottom:16px"><p class="muted small" style="margin:0">Estes vendedores digitaram o seu código no app. Confira se você conhece a pessoa pelo nome, loja, telefone e mensagem. Ao aprovar, ele passa a enviar pacotes direto para o seu painel e vocês ganham um chat exclusivo. Você pode encerrar o vínculo quando quiser.</p></div>
+    <div class="cartao">${pend.map((v) => `<div class="item" style="align-items:flex-start;flex-wrap:wrap"><span class="dot a" style="margin-top:6px"></span>
+      <div style="flex:1;min-width:220px"><b>${esc(v.outro_nome)}</b><div class="muted small">${esc(v.outro_telefone || "Sem telefone no perfil")} · pedido em ${esc(quando(v.solicitado_em))}</div>${v.mensagem ? `<div style="margin-top:4px">“${esc(v.mensagem)}”</div>` : ""}</div>
+      <button class="ok sm" data-ac="${esc(v.id)}">Aprovar</button><button class="sec sm" data-rc="${esc(v.id)}">Recusar</button></div>`).join("") || '<p class="muted">Nenhuma solicitação no momento.</p>'}<div id="aviso"></div></div>
+    ${encerradas.length ? `<div class="cartao" style="margin-top:16px"><h2>Recusadas recentemente</h2>${encerradas.map((v) => `<div class="item"><span class="dot g"></span><span style="flex:1">${esc(v.outro_nome)}</span><span class="muted small">${esc(quando(v.decidido_em))}</span></div>`).join("")}</div>` : ""}` });
+  const resp = async (id, aceitar) => {
+    const { error } = await sb.rpc("responder_vinculo", { p_id: id, p_aceitar: aceitar });
+    if (error) return msg($("#aviso"), erroVinc(error));
+    rotear();
+  };
+  document.querySelectorAll("[data-ac]").forEach((b) => (b.onclick = () => resp(b.dataset.ac, true)));
+  document.querySelectorAll("[data-rc]").forEach((b) => (b.onclick = () => { if (confirm("Recusar este pedido? Ele só poderá pedir de novo depois de 24 horas.")) resp(b.dataset.rc, false); }));
+}
+
+function paginaClientes(P) {
+  const at = ativosVinc(), enc = vincs.filter((v) => v.status === "revogado").slice(0, 20);
+  P({ ativo: "clientes", titulo: "Meus clientes", sub: `${at.length} vendedor(es) vinculado(s)`, corpo: `
+    <div class="cartao">${at.map((v) => `<div class="item" style="flex-wrap:wrap"><span class="dot g"></span>
+      <div style="flex:1;min-width:220px"><b>${esc(v.outro_nome)}</b><div class="muted small">${esc(v.outro_telefone || "Sem telefone")} · vínculo desde ${esc(quando(v.decidido_em || v.solicitado_em))}</div></div>
+      <a class="btn sm" href="#/despachante/chat/${esc(v.id)}">Conversar</a><button class="sec sm" data-rv="${esc(v.id)}">Encerrar vínculo</button></div>`).join("") || '<p class="muted">Nenhum vendedor vinculado ainda. Passe o seu código para ele pedir o vínculo no app.</p>'}<div id="aviso"></div></div>
+    ${enc.length ? `<div class="cartao" style="margin-top:16px"><h2>Vínculos encerrados</h2>${enc.map((v) => `<div class="item"><span class="dot g"></span><span style="flex:1">${esc(v.outro_nome)}</span>${v.conversa_id ? `<a class="btn sec sm" href="#/despachante/chat/${esc(v.id)}">Ver conversa</a>` : ""}<span class="muted small">${esc(quando(v.decidido_em))}</span></div>`).join("")}</div>` : ""}` });
+  document.querySelectorAll("[data-rv]").forEach((b) => (b.onclick = async () => {
+    if (!confirm("Encerrar este vínculo? O vendedor deixa de enviar pacotes para você, os pacotes em andamento enviados por ele são revogados e o chat fica só para leitura.")) return;
+    const { error } = await sb.rpc("revogar_vinculo", { p_id: b.dataset.rv });
+    if (error) return msg($("#aviso"), erroVinc(error));
+    rotear();
+  }));
+}
+
+let chatTimer = null;
+window.addEventListener("hashchange", () => { clearInterval(chatTimer); chatTimer = null; });
+
+async function paginaChat(vid, P) {
+  const v = vincs.find((x) => x.id === vid);
+  if (!v) return P({ ativo: "clientes", titulo: "Conversa", sub: "", corpo: '<div class="cartao"><h2>Conversa não encontrada</h2><a class="btn" href="#/despachante/clientes">Voltar</a></div>' });
+  let conv = v.conversa_id;
+  if (!conv && v.status === "ativo") { const { data } = await sb.rpc("chat_iniciar_despachante", { p_vinculo: vid }); conv = data; }
+  const leitura = v.status !== "ativo";
+  P({ ativo: "clientes", titulo: v.outro_nome, sub: leitura ? "Vínculo encerrado: conversa somente para leitura" : "Canal exclusivo com o vendedor (só texto)", corpo: `
+    <div class="cartao"><div id="msgs" style="height:52vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px"><p class="muted">${conv ? "Carregando…" : "Nenhuma mensagem."}</p></div>
+      ${leitura ? "" : `<form id="env" style="display:flex;gap:8px;margin-top:12px"><input name="t" maxlength="1000" autocomplete="off" placeholder="Escreva uma mensagem" style="flex:1" required><button type="submit">Enviar</button></form>`}<div id="aviso"></div></div>
+    <p><a href="#/despachante/clientes">← Meus clientes</a></p>` });
+  if (!conv) return;
+  const lista = $("#msgs");
+  const desenhar = async () => {
+    const { data, error } = await sb.from("chat_mensagens").select("id, de, texto, criado_em, lida_em").eq("conversa_id", conv).order("id", { ascending: false }).limit(200);
+    if (error || !lista.isConnected) return;
+    const ms = (data || []).reverse(), fim = lista.scrollTop + lista.clientHeight >= lista.scrollHeight - 40;
+    lista.innerHTML = ms.map((m) => { const minha = m.de === user.id, t = String(m.texto || "").split("\n§")[0];
+      return `<div style="align-self:${minha ? "flex-end" : "flex-start"};max-width:78%;background:${minha ? "var(--azul)" : "var(--card2)"};color:${minha ? "#fff" : "inherit"};padding:8px 12px;border-radius:12px;white-space:pre-wrap;word-break:break-word">${esc(t)}<div style="font-size:11px;opacity:.7;margin-top:2px;text-align:right">${esc(dt(m.criado_em, { timeStyle: "short" }))}</div></div>`; }).join("") || '<p class="muted">Nenhuma mensagem ainda.</p>';
+    if (fim || ms.length) lista.scrollTop = lista.scrollHeight;
+    if (ms.some((m) => m.de !== user.id && !m.lida_em)) await sb.rpc("chat_marcar_lida", { p_conversa: conv });
+  };
+  await desenhar();
+  clearInterval(chatTimer); chatTimer = setInterval(() => { if (document.visibilityState === "visible") desenhar(); }, 5000);
+  if (!leitura) $("#env").onsubmit = async (e) => {
+    e.preventDefault(); const f = e.target, t = f.t.value.trim(); if (!t) return;
+    const { data, error } = await sb.from("chat_mensagens").insert({ conversa_id: conv, texto: t }).select("id").single();
+    if (error) return msg($("#aviso"), /limite_mensagens/.test(error.message || "") ? "Muitas mensagens seguidas. Aguarde um instante." : "Não foi possível enviar (o vínculo pode ter sido encerrado).");
+    f.t.value = ""; msg($("#aviso"), "");
+    if (data?.id) sb.functions.invoke("enviar-push", { body: { mensagem_id: data.id } }).catch(() => {});
+    desenhar();
+  };
 }
 
 // ====================== roteador ======================
