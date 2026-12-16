@@ -52,7 +52,7 @@ function telaLogin(modo = "entrar") {
     </form>
     <div class="linha-links">${cad ? '<button class="linkbtn" id="alt">Já tenho conta</button>' : '<button class="linkbtn" id="esq">Esqueci minha senha</button><button class="linkbtn" id="alt">Criar conta</button>'}
       <button class="linkbtn" id="tm">Tema claro/escuro</button></div>
-    <p class="muted small" style="margin:14px 0 0">É despachante? <a href="/despachante/">Acesse o portal do despachante</a>.</p></div></div>`;
+    </div></div>`;
   const aviso = $("#aviso");
   $("#alt").onclick = () => telaLogin(cad ? "entrar" : "cadastrar");
   $("#tm").onclick = alternarTema;
