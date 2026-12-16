@@ -196,12 +196,13 @@
       h("div", { class: "pt__when" }, h("b", null, U.fmtLongCap(a.date)), h("span", null, "às " + U.fmtTime(a.time))),
       h("div", { class: "pt__meta" },
         h("span", { class: "badge badge--" + a.status }, STATUS[a.status]),
-        h("p", null, icon(a.modality === "online" ? "video" : "building-hospital"), MODS[a.modality] || ""),
-        a.modality === "presencial" ? h("p", null, icon("map-pin"), "Edifício ITC, sala 2512, Rua Arthur de Azevedo Machado, 1459, STIEP, Salvador.") : h("p", null, icon("message-circle"), "A equipe combina com você como acessar a consulta por vídeo."),
+        h("p", null, icon(a.modality === "online" ? "video" : "building-hospital"), U.unitOf(U.apptUnit(a)).text),
+        a.modality === "online" ? h("p", null, icon("message-circle"), "A equipe combina com você como acessar a consulta por vídeo.")
+          : (U.apptUnit(a) === "salvador" ? h("p", null, icon("map-pin"), "Edifício ITC, sala 2512, Rua Arthur de Azevedo Machado, 1459, STIEP, Salvador.") : h("p", null, icon("message-circle"), "A equipe informa o endereço da consulta em " + U.unitOf(U.apptUnit(a)).label + ".")),
         h("p", { class: "hint" }, "Protocolo " + a.protocol))));
     card.appendChild(h("div", { class: "book__actions", style: "justify-content:flex-start" },
       h("a", { class: "btn", href: WA + "?text=" + encodeURIComponent(msg), target: "_blank", rel: "noopener" }, icon("brand-whatsapp"), "Pedir remarcação"),
-      a.modality === "presencial" ? h("a", { class: "btn", href: MAPS, target: "_blank", rel: "noopener" }, icon("map-pin"), "Como chegar") : null));
+      U.apptUnit(a) === "salvador" ? h("a", { class: "btn", href: MAPS, target: "_blank", rel: "noopener" }, icon("map-pin"), "Como chegar") : null));
     return card;
   }
 
@@ -252,7 +253,7 @@
     var card = h("section", { class: "adm-card pt__card", "aria-labelledby": "pt-hist-t" }, h("h2", { id: "pt-hist-t" }, "Histórico de consultas"));
     if (!rest.length) { card.appendChild(h("p", { class: "adm-empty" }, "Nenhuma consulta anterior.")); return card; }
     card.appendChild(h("ul", { class: "pt__hist" }, rest.map(function (a) {
-      return h("li", null, h("span", { class: "pt__hist__d" }, U.fmtShort(a.date)), h("span", null, U.fmtTime(a.time) + " · " + (a.modality === "online" ? "Online" : "Presencial")), h("span", { class: "badge badge--" + a.status }, STATUS[a.status]));
+      return h("li", null, h("span", { class: "pt__hist__d" }, U.fmtShort(a.date)), h("span", null, U.fmtTime(a.time) + " · " + (U.unitOf(U.apptUnit(a)).modality === "online" ? "Online" : "Presencial, " + U.unitOf(U.apptUnit(a)).label)), h("span", { class: "badge badge--" + a.status }, STATUS[a.status]));
     })));
     return card;
   }

@@ -9,39 +9,89 @@
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function timesText(list) { return list.map(U.fmtTime).join(" · "); }
 
+  var UNITS = U.UNITS;
+  function unitParam() { var v = new URLSearchParams(window.location.search).get("local") || ""; return U.unitOf(v) ? v : "salvador"; }
+  function nextDates(sch, unit, today, max) {
+    var out = [], d = today, guard = 0;
+    while (out.length < max && guard++ < sch.horizon_days + 2) {
+      d = U.addDays(d, 1);
+      var f = U.freeSlots(sch, d, today, unit);
+      if (f.length) out.push({ date: d, slots: f });
+    }
+    return out;
+  }
+  /* seletor de local: Salvador, São Paulo, Aracaju e Online; quem não tem datas mostra "em breve" */
+  function renderUnits(box, sch, current, today, onPick) {
+    box.textContent = "";
+    UNITS.forEach(function (u) {
+      var has = nextDates(sch, u.id, today, 1).length > 0;
+      var b = el("button", "unit" + (has ? "" : " unit--soon"));
+      b.type = "button"; b.setAttribute("role", "radio"); b.setAttribute("data-unit", u.id);
+      b.setAttribute("aria-checked", String(u.id === current));
+      b.appendChild(el("b", "unit__name", u.label));
+      b.appendChild(el("span", "unit__sub", has ? u.short : "Sem datas por enquanto"));
+      b.addEventListener("click", function () { onPick(u.id); });
+      box.appendChild(b);
+    });
+  }
+  /* setas do teclado entre as opções de local */
+  document.addEventListener("keydown", function (e) {
+    var b = e.target.closest && e.target.closest(".unit");
+    if (!b) return;
+    var k = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0);
+    if (!k) return;
+    e.preventDefault();
+    var box = b.parentNode, all = [].slice.call(box.children), id = all[(all.indexOf(b) + k + all.length) % all.length].getAttribute("data-unit");
+    box.querySelector('.unit[data-unit="' + id + '"]').click();
+    var again = box.querySelector('.unit[data-unit="' + id + '"]'); if (again) again.focus();
+  });
+  /* convite quando ainda não há datas na praça */
+  function soonNote(unit, waBase) {
+    var u = U.unitOf(unit), p = el("p", "units__soon");
+    p.appendChild(document.createTextNode("Ainda não abri datas em " + u.label + ". Se quiser, avise a equipe e você será lembrado(a) quando a agenda abrir. "));
+    var a = el("a", "units__soon-link", "Avisar pelo WhatsApp");
+    var txt = "Olá! Tenho interesse em consulta presencial em " + u.label + ". Podem me avisar quando houver datas?";
+    a.href = (waBase || "https://wa.me/").split("?")[0] + "?text=" + encodeURIComponent(txt);
+    a.target = "_blank"; a.rel = "noopener";
+    p.appendChild(a);
+    return p;
+  }
+
   /* ---------- próximas datas (home e contato): cartões que levam direto ao calendário ---------- */
   var teaser = document.querySelector("[data-next-dates]");
   if (teaser) {
+    var unitsBox = document.querySelector("[data-units-home]");
+    var waBase = unitsBox ? unitsBox.getAttribute("data-wa") : "";
     A.getSchedule().then(function (sch) {
-      var today = U.todayISO(), out = [], d = today, guard = 0;
-      while (out.length < 6 && guard++ < sch.horizon_days + 2) {
-        d = U.addDays(d, 1);
-        var f = U.freeSlots(sch, d, today);
-        if (f.length) out.push({ date: d, slots: f });
-      }
-      if (!out.length) return;
-      teaser.textContent = "";
-      out.forEach(function (o) {
-        var p = o.date.split("-"), wd = U.cap(U.DAYS[U.weekday(o.date)].replace("-feira", ""));
-        var card = el("div", "date-card");
-        var head = el("a", "date-card__head");
-        head.href = "agendar.html?data=" + o.date;
-        head.setAttribute("aria-label", "Escolher " + U.fmtLong(o.date));
-        head.appendChild(el("span", "date-card__wd", wd));
-        head.appendChild(el("b", "date-card__day", String(parseInt(p[2], 10))));
-        head.appendChild(el("span", "date-card__mon", U.MONTHS[parseInt(p[1], 10) - 1]));
-        card.appendChild(head);
-        var times = el("div", "date-card__times");
-        o.slots.slice(0, 4).forEach(function (t) {
-          var a = el("a", "date-time", U.fmtTime(t));
-          a.href = "agendar.html?data=" + o.date + "&hora=" + encodeURIComponent(t);
-          a.setAttribute("aria-label", U.fmtLong(o.date) + ", " + U.fmtTime(t));
-          times.appendChild(a);
+      var today = U.todayISO(), cur = "salvador";
+      function draw() {
+        if (unitsBox) renderUnits(unitsBox, sch, cur, today, function (id) { cur = id; draw(); });
+        var out = nextDates(sch, cur, today, 6);
+        teaser.textContent = "";
+        if (!out.length) { teaser.appendChild(soonNote(cur, waBase)); return; }
+        out.forEach(function (o) {
+          var p = o.date.split("-"), wd = U.cap(U.DAYS[U.weekday(o.date)].replace("-feira", ""));
+          var card = el("div", "date-card");
+          var head = el("a", "date-card__head");
+          head.href = "agendar.html?data=" + o.date + "&local=" + cur;
+          head.setAttribute("aria-label", "Escolher " + U.fmtLong(o.date));
+          head.appendChild(el("span", "date-card__wd", wd));
+          head.appendChild(el("b", "date-card__day", String(parseInt(p[2], 10))));
+          head.appendChild(el("span", "date-card__mon", U.MONTHS[parseInt(p[1], 10) - 1]));
+          card.appendChild(head);
+          var times = el("div", "date-card__times");
+          o.slots.slice(0, 4).forEach(function (t) {
+            var a = el("a", "date-time", U.fmtTime(t));
+            a.href = "agendar.html?data=" + o.date + "&hora=" + encodeURIComponent(t) + "&local=" + cur;
+            a.setAttribute("aria-label", U.fmtLong(o.date) + ", " + U.fmtTime(t));
+            times.appendChild(a);
+          });
+          if (o.slots.length > 4) times.appendChild(el("span", "date-card__more", "+" + (o.slots.length - 4)));
+          card.appendChild(times);
+          teaser.appendChild(card);
         });
-        if (o.slots.length > 4) times.appendChild(el("span", "date-card__more", "+" + (o.slots.length - 4)));
-        card.appendChild(times);
-        teaser.appendChild(card);
-      });
+      }
+      draw();
     }).catch(function () { /* mantém o texto padrão */ });
   }
 
@@ -69,8 +119,10 @@
   var sumDate = document.querySelector("[data-sum-date]"), sumTime = document.querySelector("[data-sum-time]"), sumMod = document.querySelector("[data-sum-mod]");
   var quizBox = document.querySelector("[data-quiz-box]");
 
-  var S = { sch: null, today: U.todayISO(), y: 0, m: 0, date: null, time: null };
-  var MODS = { presencial: "Presencial, em Salvador", online: "Online, por vídeo" };
+  var S = { sch: null, today: U.todayISO(), y: 0, m: 0, date: null, time: null, unit: unitParam() };
+  var unitsEl = document.querySelector("[data-units]");
+  var waBaseBook = unitsEl ? unitsEl.getAttribute("data-wa") : "";
+  function unitText() { return U.unitOf(S.unit).text; }
 
   var banner = document.querySelector("[data-demo-banner]");
   if (banner && A.mode === "demo") banner.hidden = false;
@@ -93,8 +145,7 @@
   function updateSummary() {
     sumDate.textContent = S.date ? U.fmtLongCap(S.date) : "Escolha uma data";
     sumTime.textContent = S.time ? U.fmtTime(S.time) : "-";
-    var m = form.elements["modality"].value;
-    sumMod.textContent = m ? MODS[m] : "-";
+    sumMod.textContent = unitText();
   }
 
   /* ---------- calendário ---------- */
@@ -116,7 +167,7 @@
       var td = document.createElement("td");
       if (i >= first) {
         var dn = i - first + 1, iso = y + "-" + ("0" + (m + 1)).slice(-2) + "-" + ("0" + dn).slice(-2);
-        var free = U.freeSlots(sch, iso, S.today);
+        var free = U.freeSlots(sch, iso, S.today, S.unit);
         if (free.length) {
           any = true;
           var btn = el("button", "cal__cell", String(dn));
@@ -136,6 +187,10 @@
       tr.appendChild(td);
     }
     while (tr && tr.children.length < 7) tr.appendChild(document.createElement("td"));
+    var anyAtAll = nextDates(sch, S.unit, S.today, 1).length > 0;
+    emptyMsg.textContent = "";
+    if (!anyAtAll) { emptyMsg.appendChild(soonNote(S.unit, waBaseBook)); }
+    else emptyMsg.textContent = "Não há datas livres neste mês. Veja o mês seguinte ou chame a equipe pelo WhatsApp.";
     emptyMsg.hidden = any;
   }
 
@@ -163,7 +218,7 @@
     S.date = iso; S.time = null;
     S.y = +iso.slice(0, 4); S.m = +iso.slice(5, 7) - 1;
     renderCal();
-    var free = U.freeSlots(S.sch, iso, S.today);
+    var free = U.freeSlots(S.sch, iso, S.today, S.unit);
     slotsTitle.textContent = "Horários em " + U.fmtLong(iso);
     slotsList.textContent = "";
     free.forEach(function (t) {
@@ -195,6 +250,19 @@
     var n = all[(i + k + all.length) % all.length]; n.focus(); n.click();
   });
 
+  /* escolha do local: muda a agenda, então a data e o horário voltam a ser escolhidos */
+  function pickUnit(id, keepDate) {
+    S.unit = id; S.time = null;
+    var first = nextDates(S.sch, id, S.today, 1)[0];
+    var ref = keepDate && S.date && U.freeSlots(S.sch, S.date, S.today, id).length ? S.date : (first ? first.date : S.today);
+    S.date = null;
+    S.y = +ref.slice(0, 4); S.m = +ref.slice(5, 7) - 1;
+    renderUnits(unitsEl, S.sch, id, S.today, function (u) { pickUnit(u, false); });
+    slotsBox.hidden = true; if (slotsPh) slotsPh.hidden = false;
+    setGo(false);
+    renderCal(); updateSummary();
+  }
+
   goForm.addEventListener("click", function () { if (S.date && S.time) { goStep(2); } });
   backCal.addEventListener("click", function () { goStep(1); });
 
@@ -206,7 +274,6 @@
     if (d.length > 7) o = "(" + d.slice(0, 2) + ") " + d.slice(2, 7) + "-" + d.slice(7);
     phoneEl.value = o;
   });
-  [].slice.call(form.elements["modality"]).forEach(function (r) { r.addEventListener("change", updateSummary); });
   form.elements["birth_date"].max = S.today;
 
   function fieldErr(name, text) {
@@ -216,7 +283,7 @@
     var wrap = err.closest(".field");
     if (wrap) wrap.classList.toggle("is-invalid", !!text);
     var inp = form.elements[name];
-    if (inp && inp.setAttribute && name !== "modality") { if (text) inp.setAttribute("aria-invalid", "true"); else inp.removeAttribute("aria-invalid"); }
+    if (inp && inp.setAttribute) { if (text) inp.setAttribute("aria-invalid", "true"); else inp.removeAttribute("aria-invalid"); }
   }
 
   form.addEventListener("input", function (e) { if (e.target && e.target.name) fieldErr(e.target.name, ""); });
@@ -229,7 +296,8 @@
       whatsapp: form.elements["whatsapp"].value,
       email: form.elements["email"].value.trim(),
       birth_date: form.elements["birth_date"].value,
-      modality: form.elements["modality"].value,
+      unit: S.unit,
+      modality: U.unitOf(S.unit).modality,
       first_visit: form.elements["first_visit"].value !== "nao",
       reason: form.elements["reason"].value.trim(),
       quiz_summary: (q && incl && incl.checked) ? q.summary : "",
@@ -247,7 +315,6 @@
     chk("whatsapp", ph.length === 10 || ph.length === 11, "Informe o WhatsApp com DDD.");
     chk("email", U.validEmail(p.email), "Informe um e-mail válido.");
     chk("birth_date", !!p.birth_date && p.birth_date <= S.today && p.birth_date >= "1900-01-01", "Informe a data de nascimento.");
-    chk("modality", p.modality === "presencial" || p.modality === "online", "Escolha entre presencial e online.");
     chk("consent", p.consent, "Marque a concordância para enviar o pedido.");
     return bad;
   }
@@ -257,7 +324,7 @@
     formErr.hidden = true;
     var p = readForm(), bad = validate(p);
     if (bad.length) {
-      var f = bad[0] === "modality" ? form.querySelector('input[name="modality"]') : form.elements[bad[0]];
+      var f = form.elements[bad[0]];
       if (f) f.focus();
       return;
     }
@@ -340,15 +407,51 @@
 
   function showConfirm(r, p) {
     var c = document.querySelector('[data-step="4"]');
+    var u = U.unitOf(p.unit);
     c.querySelector("[data-c-name]").textContent = p.name.split(" ")[0];
     c.querySelector("[data-c-proto]").textContent = r.protocol;
     c.querySelector("[data-c-date]").textContent = U.fmtLong(p.date);
     c.querySelector("[data-c-time]").textContent = U.fmtTime(p.time);
-    c.querySelector("[data-c-mod]").textContent = MODS[p.modality];
+    c.querySelector("[data-c-mod]").textContent = u.text;
     var wa = c.querySelector("[data-c-wa]");
-    var text = "Olá! Fiz um pedido de consulta pelo site (protocolo " + r.protocol + ") para " + U.fmtLong(p.date) + ", às " + U.fmtTime(p.time) + ". Meu nome é " + p.name + ".";
+    var text = "Olá! Fiz um pedido de consulta pelo site (protocolo " + r.protocol + ") para " + U.fmtLong(p.date) + ", às " + U.fmtTime(p.time) + " (" + u.ask.toLowerCase() + "). Meu nome é " + p.name + ".";
     wa.href = wa.href.split("?")[0] + "?text=" + encodeURIComponent(text);
+    fillRemind(c, { date: p.date, time: p.time, unit: p.unit, modality: u.modality, protocol: r.protocol, confirmed: false, name: p.name }, p);
     goStep(4);
+  }
+
+  /* lembrete na agenda (Google, Outlook ou arquivo .ics) e envio da mensagem pronta ao próprio paciente */
+  var CAL_LABEL = { google: "Google Agenda", outlook: "Outlook", ics: "Apple e outros (.ics)" };
+  function fillRemind(c, ev, p) {
+    var box = c.querySelector("[data-remind]");
+    if (!box) return;
+    var a = U.agenda(ev), btns = box.querySelector("[data-remind-btns]");
+    btns.textContent = "";
+    U.calendars.forEach(function (k, i) {
+      if (!CAL_LABEL[k]) return;
+      var cls = "btn" + (i === 0 ? " btn--primary" : "");
+      if (k === "ics") {
+        var b = el("button", cls, CAL_LABEL[k]); b.type = "button";
+        b.addEventListener("click", function () {
+          var blob = new Blob([a.ics], { type: "text/calendar;charset=utf-8" }), url = URL.createObjectURL(blob), l = document.createElement("a");
+          l.href = url; l.download = a.icsName; document.body.appendChild(l); l.click(); document.body.removeChild(l);
+          setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+        });
+        btns.appendChild(b);
+      } else {
+        var l2 = el("a", cls, CAL_LABEL[k]); l2.href = a[k]; l2.target = "_blank"; l2.rel = "noopener";
+        btns.appendChild(l2);
+      }
+    });
+    var on = box.querySelector("[data-remind-online]");
+    if (on) {
+      on.hidden = !a.online;
+      on.textContent = a.online ? (a.onlineLink ? "Link da consulta online: " + a.onlineLink : "O link da consulta online é enviado pela equipe, junto com a confirmação.") : "";
+    }
+    var msg = U.agendaMsg(ev, "patient");
+    var w = box.querySelector("[data-send-wa]"), m = box.querySelector("[data-send-mail]");
+    if (w) w.href = U.waHref(p.whatsapp, msg);
+    if (m) m.href = U.mailHref(p.email, "Sua consulta com a Dra. Aline Souza", msg);
   }
 
   /* ---------- resumo do mapa de sintomas ---------- */
@@ -363,11 +466,9 @@
     S.sch = sch;
     var want = (new URLSearchParams(window.location.search).get("data") || "");
     var start = null;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(want) && U.freeSlots(sch, want, S.today).length) start = want;
-    if (!start) {
-      var d = S.today, g = 0;
-      while (g++ < sch.horizon_days + 2) { d = U.addDays(d, 1); if (U.freeSlots(sch, d, S.today).length) { start = d; break; } }
-    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(want) && U.freeSlots(sch, want, S.today, S.unit).length) start = want;
+    if (!start) { var f1 = nextDates(sch, S.unit, S.today, 1)[0]; if (f1) start = f1.date; }
+    if (unitsEl) renderUnits(unitsEl, sch, S.unit, S.today, function (u) { pickUnit(u, true); });
     var ref = start || S.today;
     S.y = +ref.slice(0, 4); S.m = +ref.slice(5, 7) - 1;
     if (start && want === start) {

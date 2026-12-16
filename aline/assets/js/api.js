@@ -9,8 +9,20 @@
   var MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
   var DAYS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
   var DAYS_SHORT = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  /* Onde a consulta acontece. Cada praça tem a sua própria agenda semanal (slots[id]).
+     São Paulo e Aracaju ficam sem datas por enquanto: a equipe libera os dias em Configurações > Agenda. */
+  var UNITS = [
+    { id: "salvador", label: "Salvador", modality: "presencial", short: "Presencial", text: "Presencial, em Salvador", ask: "Presencial em Salvador" },
+    { id: "sao-paulo", label: "São Paulo", modality: "presencial", short: "Presencial", text: "Presencial, em São Paulo", ask: "Presencial em São Paulo" },
+    { id: "aracaju", label: "Aracaju", modality: "presencial", short: "Presencial", text: "Presencial, em Aracaju", ask: "Presencial em Aracaju" },
+    { id: "online", label: "Online", modality: "online", short: "Por vídeo", text: "Online, por vídeo", ask: "Consulta online" }
+  ];
+  function unitOf(id) { for (var i = 0; i < UNITS.length; i++) if (UNITS[i].id === id) return UNITS[i]; return null; }
+  /* consultas antigas, sem praça registrada */
+  function apptUnit(a) { return (a && a.unit && unitOf(a.unit)) ? a.unit : (a && a.modality === "online" ? "online" : "salvador"); }
+  var WEEK_MORNINGS = { "2": ["08:30", "10:30"], "4": ["08:30", "10:30"], "5": ["08:30", "10:30"] };
   var DEFAULT_SETTINGS = {
-    slots: { "2": ["08:30", "10:30"], "4": ["08:30", "10:30"], "5": ["08:30", "10:30"] },
+    slots: { "salvador": WEEK_MORNINGS, "online": WEEK_MORNINGS, "sao-paulo": {}, "aracaju": {} },
     horizon_days: 60,
     min_notice_days: 1
   };
@@ -45,6 +57,64 @@
     if (d.length === 10) return "(" + d.slice(0, 2) + ") " + d.slice(2, 6) + "-" + d.slice(6);
     return v || "";
   }
+  /* ---------- lembrete na agenda e mensagens de confirmação ----------
+     Opções em config.js (todas opcionais):
+       calendars:        ["google", "outlook", "ics"]  (quais aparecem e em que ordem; o primeiro vira o botão principal)
+       calendar_minutes: tempo reservado no evento (padrão 120 = intervalo entre os horários)
+       online_link:      link fixo da sala de videochamada (ex.: Google Meet), usado nas consultas online
+       clinic_address:   endereço do consultório em Salvador
+       addresses:        { "sao-paulo": "...", "aracaju": "..." }  endereços das outras praças, quando houver */
+  var CLINIC_ADDR = CFG.clinic_address || "Rua Arthur de Azevedo Machado, 1459, Edifício ITC, sala 2512, STIEP, Salvador-BA, CEP 41770-790";
+  var CAL_MIN = CFG.calendar_minutes > 0 ? +CFG.calendar_minutes : 120;
+  var CAL_LIST = (CFG.calendars && CFG.calendars.length) ? CFG.calendars.slice() : ["google", "outlook", "ics"];
+  var ONLINE_LINK = /^https:\/\//.test(CFG.online_link || "") ? CFG.online_link : "";
+  function enc(t) { return encodeURIComponent(t); }
+  /* Salvador fica em UTC-3 o ano todo (sem horário de verão) */
+  function bahiaToUtc(date, time) { var d = parseISO(date), t = String(time).split(":"); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), +t[0] + 3, +(t[1] || 0))); }
+  function icsStamp(dt) { return dt.getUTCFullYear() + pad(dt.getUTCMonth() + 1) + pad(dt.getUTCDate()) + "T" + pad(dt.getUTCHours()) + pad(dt.getUTCMinutes()) + "00Z"; }
+  function icsEsc(t) { return String(t).replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
+  function icsFold(l) { var o = []; while (l.length > 60) { o.push(l.slice(0, 60)); l = " " + l.slice(60); } o.push(l); return o.join("\r\n"); }
+  /* ev: { date, time, modality, protocol, confirmed, name } */
+  function agenda(ev) {
+    var u = unitOf(ev.unit) || unitOf(ev.modality === "online" ? "online" : "salvador");
+    var online = u.modality === "online";
+    var s = bahiaToUtc(ev.date, ev.time), e = new Date(s.getTime() + CAL_MIN * 60000);
+    var title = "Consulta com a Dra. Aline Souza" + (ev.confirmed ? "" : " (a confirmar)");
+    var addr = u.id === "salvador" ? CLINIC_ADDR : ((CFG.addresses && CFG.addresses[u.id]) || (u.label + " (a equipe informa o endereço)"));
+    var where = online ? (ONLINE_LINK ? "Online: " + ONLINE_LINK : "Consulta online (a equipe envia o link de acesso)") : addr;
+    var det = [
+      ev.confirmed ? "Consulta confirmada." : "Pedido de consulta feito pelo site. A equipe confirma o horário pelo WhatsApp.",
+      ev.protocol ? "Protocolo " + ev.protocol : "",
+      online && ONLINE_LINK ? "Link da consulta online: " + ONLINE_LINK : "",
+      "Dra. Aline Souza, gastroenterologista, Salvador-BA"
+    ].filter(Boolean).join("\n");
+    var iso = function (d) { return d.toISOString().replace(".000Z", "Z"); };
+    var ics = [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Dra. Aline Souza//Agendamento//PT-BR", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "BEGIN:VEVENT",
+      "UID:" + (ev.protocol || icsStamp(s)) + "@alinesouzagastro.com.br", "DTSTAMP:" + icsStamp(new Date()), "DTSTART:" + icsStamp(s), "DTEND:" + icsStamp(e),
+      "SUMMARY:" + icsEsc(title), "LOCATION:" + icsEsc(where), "DESCRIPTION:" + icsEsc(det), "STATUS:" + (ev.confirmed ? "CONFIRMED" : "TENTATIVE"),
+      "BEGIN:VALARM", "TRIGGER:-P1D", "ACTION:DISPLAY", "DESCRIPTION:" + icsEsc("Consulta amanhã com a Dra. Aline Souza"), "END:VALARM",
+      "END:VEVENT", "END:VCALENDAR"
+    ].map(icsFold).join("\r\n") + "\r\n";
+    return {
+      title: title, where: where, online: online, unit: u, onlineLink: ONLINE_LINK, ics: ics, icsName: "consulta-dra-aline-souza.ics",
+      google: "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + enc(title) + "&dates=" + icsStamp(s) + "/" + icsStamp(e) + "&details=" + enc(det) + "&location=" + enc(where) + "&ctz=" + enc(TZ),
+      outlook: "https://outlook.live.com/calendar/0/deeplink/compose?path=" + enc("/calendar/action/compose") + "&rru=addevent&subject=" + enc(title) + "&startdt=" + enc(iso(s)) + "&enddt=" + enc(iso(e)) + "&body=" + enc(det) + "&location=" + enc(where)
+    };
+  }
+  /* texto da mensagem; from: "patient" (o próprio paciente guarda para si) ou "team" (a equipe envia ao paciente) */
+  function agendaMsg(ev, from) {
+    var a = agenda(ev), first = String(ev.name || "").split(" ")[0];
+    var when = fmtLong(ev.date) + ", às " + fmtTime(ev.time) + " (" + a.unit.text.charAt(0).toLowerCase() + a.unit.text.slice(1) + ")";
+    var place = a.online ? (a.onlineLink ? "Link da consulta: " + a.onlineLink : "O link da consulta online é enviado pela equipe.") : "Local: " + a.where;
+    var proto = ev.protocol ? "Protocolo " + ev.protocol : "";
+    var lines = from === "team"
+      ? ["Olá, " + first + "! Aqui é da equipe da Dra. Aline Souza.", "Sua consulta " + (ev.confirmed ? "está confirmada para " : "está reservada para ") + when + ".", place, proto, "Para guardar na sua agenda do Google: " + a.google, "Se precisar mudar o horário, é só responder por aqui."]
+      : ["Consulta com a Dra. Aline Souza", when + (ev.confirmed ? "" : ", a confirmar pela equipe"), place, proto, "Adicionar ao Google Agenda: " + a.google];
+    return lines.filter(Boolean).join("\n");
+  }
+  function waHref(phone, text) { return "https://wa.me/55" + normPhone(phone) + (text ? "?text=" + enc(text) : ""); }
+  function mailHref(to, subject, text) { return "mailto:" + (to || "") + "?subject=" + enc(subject) + "&body=" + enc(text); }
   function ageFrom(birth) {
     if (!birth) return null;
     var t = parseISO(todayISO()), b = parseISO(birth);
@@ -55,11 +125,11 @@
   function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v || ""); }
 
   /* horários livres de uma data, dado o calendário público */
-  function freeSlots(sch, date, today) {
+  function freeSlots(sch, date, today, unit) {
     today = today || todayISO();
     if (date < addDays(today, sch.min_notice_days) || date > addDays(today, sch.horizon_days)) return [];
     if ((sch.blocked || []).indexOf(date) > -1) return [];
-    var all = (sch.slots && sch.slots[String(weekday(date))]) || [];
+    var all = ((sch.slots && sch.slots[unit || "salvador"]) || {})[String(weekday(date))] || [];
     var taken = (sch.taken && sch.taken[date]) || [];
     return all.filter(function (t) { return taken.indexOf(t) < 0; }).sort();
   }
@@ -69,7 +139,8 @@
     invalid_phone: "Informe um WhatsApp válido, com DDD.",
     invalid_email: "Informe um e-mail válido.",
     invalid_birth: "Informe a data de nascimento.",
-    invalid_modality: "Escolha entre consulta presencial e online.",
+    invalid_modality: "Escolha onde prefere ser atendido(a).",
+    invalid_unit: "Escolha onde prefere ser atendido(a).",
     consent_required: "Para enviar o pedido, é preciso concordar com o tratamento dos dados.",
     slot_unavailable: "Esse horário acabou de ser reservado. Escolha outro, por favor.",
     rate_limited: "Recebemos pedidos demais deste contato em pouco tempo. Tente de novo mais tarde ou chame no WhatsApp.",
@@ -97,9 +168,9 @@
     if (ph.length < 10 || ph.length > 11) return "invalid_phone";
     if (!validEmail(p.email)) return "invalid_email";
     if (!p.birth_date || p.birth_date > todayISO() || p.birth_date < "1900-01-01") return "invalid_birth";
-    if (p.modality !== "presencial" && p.modality !== "online") return "invalid_modality";
+    if (!unitOf(p.unit)) return "invalid_unit";
     if (!p.consent) return "consent_required";
-    if (freeSlots(sch, p.date).indexOf(p.time) < 0) return "slot_unavailable";
+    if (freeSlots(sch, p.date, null, p.unit).indexOf(p.time) < 0) return "slot_unavailable";
     return null;
   }
 
@@ -166,7 +237,7 @@
       var P = function (i) { return pats[i].id; };
       var ap = [];
       function add(i, date, time, mod, status, reason, quiz) {
-        ap.push({ id: uid(), protocol: protocol(), patient_id: P(i), date: date, time: time, modality: mod, status: status, reason: reason || "", quiz_summary: quiz || "", first_visit: true, created_at: new Date(Date.now() - 86400000 * 3).toISOString() });
+        ap.push({ id: uid(), protocol: protocol(), patient_id: P(i), date: date, time: time, modality: mod, unit: mod === "online" ? "online" : "salvador", status: status, reason: reason || "", quiz_summary: quiz || "", first_visit: true, created_at: new Date(Date.now() - 86400000 * 3).toISOString() });
       }
       add(0, past[2], "08:30", "presencial", "realizada", "Inchaço e gases depois das refeições, há mais de um ano.");
       add(1, past[1], "10:30", "online", "realizada", "Azia frequente e dor no estômago.");
@@ -193,14 +264,14 @@
         doc(0, "Hemograma e ferritina (exemplo)", "Exame", "hemograma-exemplo.txt", sangue, false, 2)
       ];
       return {
-        v: 3, settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), blocked: [], patients: pats, appointments: ap, notes: notes, documents: docs,
+        v: 4, settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), blocked: [], patients: pats, appointments: ap, notes: notes, documents: docs,
         audit: [{ id: uid(), at: new Date().toISOString(), actor_name: "Sistema", action: "demonstração iniciada", entity: "sistema", entity_id: "", detail: "Dados fictícios carregados." }]
       };
     }
     function load() {
       if (db) return db;
       try { var s = store.get(KEY); if (s) db = JSON.parse(s); } catch (e) { db = null; }
-      if (!db || db.v !== 3) { db = seed(); persist(); }
+      if (!db || db.v !== 4) { db = seed(); persist(); }
       return db;
     }
     function persist() { store.set(KEY, JSON.stringify(db)); }
@@ -225,7 +296,7 @@
       });
       return { slots: d.settings.slots, horizon_days: d.settings.horizon_days, min_notice_days: d.settings.min_notice_days, blocked: d.blocked.map(function (b) { return b.date; }), taken: taken };
     }
-    function patientOf(a) { var p = load().patients.filter(function (x) { return x.id === a.patient_id; })[0]; return p ? { id: p.id, name: p.name, whatsapp: p.whatsapp } : null; }
+    function patientOf(a) { var p = load().patients.filter(function (x) { return x.id === a.patient_id; })[0]; return p ? { id: p.id, name: p.name, whatsapp: p.whatsapp, email: p.email } : null; }
     function withPatient(a) { var c = JSON.parse(JSON.stringify(a)); c.patient = patientOf(a); return c; }
     function slotFree(date, time, exceptId) {
       return !load().appointments.some(function (a) { return a.id !== exceptId && a.date === date && a.time === time && (a.status === "solicitada" || a.status === "confirmada"); });
@@ -250,11 +321,11 @@
             pat = { id: uid(), name: p.name.trim(), birth_date: p.birth_date, whatsapp: ph, email: p.email.trim(), cpf: "", city: "", admin_notes: "", created_at: new Date().toISOString(), consent_at: new Date().toISOString() };
             d.patients.push(pat);
           }
-          var a = { id: uid(), protocol: protocol(), patient_id: pat.id, date: p.date, time: p.time, modality: p.modality, status: "solicitada", reason: (p.reason || "").slice(0, 1000), quiz_summary: (p.quiz_summary || "").slice(0, 3000), first_visit: p.first_visit !== false, created_at: new Date().toISOString() };
+          var a = { id: uid(), protocol: protocol(), patient_id: pat.id, date: p.date, time: p.time, modality: unitOf(p.unit).modality, unit: p.unit, status: "solicitada", reason: (p.reason || "").slice(0, 1000), quiz_summary: (p.quiz_summary || "").slice(0, 3000), first_visit: p.first_visit !== false, created_at: new Date().toISOString() };
           d.appointments.push(a);
           log("pedido de consulta", "consulta", a.id, a.protocol);
           persist();
-          return { protocol: a.protocol, date: a.date, time: a.time };
+          return { protocol: a.protocol, date: a.date, time: a.time, unit: a.unit };
         });
       },
       /* equipe */
@@ -283,7 +354,8 @@
             if (!slotFree(nd, nt, id)) throw fail("slot_unavailable");
           }
           if (patch.status && (patch.status === "solicitada" || patch.status === "confirmada") && !slotFree(a.date, a.time, id)) throw fail("slot_unavailable");
-          ["status", "date", "time", "modality", "reason"].forEach(function (k) { if (patch[k] != null) a[k] = patch[k]; });
+          ["status", "date", "time", "unit", "reason"].forEach(function (k) { if (patch[k] != null) a[k] = patch[k]; });
+          if (patch.unit && unitOf(patch.unit)) a.modality = unitOf(patch.unit).modality;
           log("consulta atualizada", "consulta", id, (patch.status ? "status: " + patch.status : "dados alterados"));
           persist(); return withPatient(a);
         });
@@ -292,7 +364,7 @@
         return guard(function () {
           need();
           if (!slotFree(p.date, p.time)) throw fail("slot_unavailable");
-          var a = { id: uid(), protocol: protocol(), patient_id: p.patient_id, date: p.date, time: p.time, modality: p.modality, status: p.status || "confirmada", reason: p.reason || "", quiz_summary: "", first_visit: false, created_at: new Date().toISOString() };
+          var a = { id: uid(), protocol: protocol(), patient_id: p.patient_id, date: p.date, time: p.time, modality: (unitOf(p.unit) || unitOf("salvador")).modality, unit: unitOf(p.unit) ? p.unit : "salvador", status: p.status || "confirmada", reason: p.reason || "", quiz_summary: "", first_visit: false, created_at: new Date().toISOString() };
           load().appointments.push(a); log("consulta criada pela equipe", "consulta", a.id, a.protocol); persist(); return withPatient(a);
         });
       },
@@ -389,7 +461,7 @@
           return {
             patient: { id: p.id, name: p.name, email: p.email, whatsapp: p.whatsapp, birth_date: p.birth_date },
             appointments: d.appointments.filter(function (a) { return a.patient_id === p.id; }).sort(function (a, b) { return (b.date + b.time).localeCompare(a.date + a.time); })
-              .map(function (a) { return { id: a.id, protocol: a.protocol, date: a.date, time: a.time, modality: a.modality, status: a.status }; }),
+              .map(function (a) { return { id: a.id, protocol: a.protocol, date: a.date, time: a.time, modality: a.modality, unit: apptUnit(a), status: a.status }; }),
             documents: d.documents.filter(function (x) { return x.patient_id === p.id && x.visible_to_patient; }).sort(function (a, b) { return b.created_at.localeCompare(a.created_at); })
               .map(function (x) { var c = Object.assign({}, x); delete c.data; return c; })
           };
@@ -465,14 +537,14 @@
         });
       });
     }
-    var APPT_SEL = "id,protocol,patient_id,date,time,modality,status,reason,quiz_summary,first_visit,created_at,patient:patients(id,name,whatsapp)";
+    var APPT_SEL = "id,protocol,patient_id,date,time,modality,unit,status,reason,quiz_summary,first_visit,created_at,patient:patients(id,name,whatsapp,email)";
     return {
       mode: "supabase",
       getSchedule: function () { return q(function (c) { return c.rpc("get_public_schedule"); }); },
       requestAppointment: function (p) {
         return q(function (c) {
           return c.rpc("request_appointment", {
-            p_name: p.name, p_whatsapp: normPhone(p.whatsapp), p_email: p.email, p_birth: p.birth_date, p_modality: p.modality,
+            p_name: p.name, p_whatsapp: normPhone(p.whatsapp), p_email: p.email, p_birth: p.birth_date, p_unit: p.unit,
             p_reason: p.reason || "", p_quiz: p.quiz_summary || "", p_date: p.date, p_time: p.time, p_consent: !!p.consent,
             p_first_visit: p.first_visit !== false, p_hp: p.website || ""
           });
@@ -498,13 +570,14 @@
         });
       },
       updateAppointment: function (id, patch) {
-        var u = {}; ["status", "date", "time", "modality", "reason"].forEach(function (k) { if (patch[k] != null) u[k] = patch[k]; });
+        var u = {}; ["status", "date", "time", "unit", "reason"].forEach(function (k) { if (patch[k] != null) u[k] = patch[k]; });
+        if (u.unit && unitOf(u.unit)) u.modality = unitOf(u.unit).modality;
         return q(function (c) { return c.from("appointments").update(u).eq("id", id).select(APPT_SEL).single(); }).catch(function (e) {
           if (/duplicate|unique|23505/i.test(e.message)) throw fail("slot_unavailable"); throw e;
         });
       },
       createAppointment: function (p) {
-        return q(function (c) { return c.from("appointments").insert({ patient_id: p.patient_id, date: p.date, time: p.time, modality: p.modality, status: p.status || "confirmada", reason: p.reason || "", first_visit: false }).select(APPT_SEL).single(); }).catch(function (e) {
+        return q(function (c) { return c.from("appointments").insert({ patient_id: p.patient_id, date: p.date, time: p.time, modality: (unitOf(p.unit) || unitOf("salvador")).modality, unit: unitOf(p.unit) ? p.unit : "salvador", status: p.status || "confirmada", reason: p.reason || "", first_visit: false }).select(APPT_SEL).single(); }).catch(function (e) {
           if (/duplicate|unique|23505/i.test(e.message)) throw fail("slot_unavailable"); throw e;
         });
       },
@@ -642,7 +715,7 @@
   adapter.util = {
     MONTHS: MONTHS, DAYS: DAYS, DAYS_SHORT: DAYS_SHORT, DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     todayISO: todayISO, addDays: addDays, weekday: weekday, parseISO: parseISO, toISO: toISO, fmtLong: fmtLong, fmtLongCap: fmtLongCap, cap: cap, fmtShort: fmtShort, fmtTime: fmtTime,
-    normPhone: normPhone, fmtPhone: fmtPhone, ageFrom: ageFrom, validEmail: validEmail, freeSlots: freeSlots, errMsg: errMsg,
+    normPhone: normPhone, fmtPhone: fmtPhone, UNITS: UNITS, unitOf: unitOf, apptUnit: apptUnit, agenda: agenda, agendaMsg: agendaMsg, calendars: CAL_LIST, waHref: waHref, mailHref: mailHref, ageFrom: ageFrom, validEmail: validEmail, freeSlots: freeSlots, errMsg: errMsg,
     store: store, qstore: qstore
   };
   window.AlineAPI = adapter;

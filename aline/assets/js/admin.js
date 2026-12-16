@@ -8,7 +8,7 @@
   var U = A.util;
 
   var STATUS = { solicitada: "Solicitada", confirmada: "Confirmada", realizada: "Realizada", cancelada: "Cancelada", faltou: "Faltou" };
-  var MODS = { presencial: "Presencial", online: "Online" };
+  function unitTxt(a) { return U.unitOf(U.apptUnit(a)).text; }
   var KINDS = ["Laudo", "Exame", "Receita", "Atestado", "Outro"];
   var S = { user: null, view: "agenda", month: null, day: null, patientId: null, tab: "dados", q: "" };
 
@@ -184,7 +184,10 @@
   function apptRow(a, opts) {
     opts = opts || {};
     var p = a.patient || { name: "(sem cadastro)", whatsapp: "" };
-    var msg = "Olá, " + p.name.split(" ")[0] + "! Aqui é da equipe da Dra. Aline Souza. Sobre a sua consulta " + (MODS[a.modality] || "").toLowerCase() + " de " + U.fmtLong(a.date) + ", às " + U.fmtTime(a.time) + ".";
+    var live = a.status === "solicitada" || a.status === "confirmada";
+    var evt = { date: a.date, time: a.time, unit: U.apptUnit(a), modality: a.modality, protocol: a.protocol, confirmed: a.status === "confirmada", name: p.name };
+    var msg = live ? U.agendaMsg(evt, "team")
+      : "Olá, " + p.name.split(" ")[0] + "! Aqui é da equipe da Dra. Aline Souza. Sobre a sua consulta de " + U.fmtLong(a.date) + ", às " + U.fmtTime(a.time) + ".";
     var acts = [];
     if (a.status === "solicitada") acts.push(btn("Confirmar", { cls: "btn--primary btn--xs", icon: "check", onclick: function () { setStatus(a, "confirmada", "Consulta confirmada."); } }));
     if (a.status === "confirmada") {
@@ -192,12 +195,13 @@
       acts.push(btn("Faltou", { cls: "btn--xs", onclick: function () { setStatus(a, "faltou", "Marcada como falta."); } }));
     }
     if (a.status === "solicitada" || a.status === "confirmada") acts.push(btn("Cancelar", { cls: "btn--danger btn--xs", onclick: function () { setStatus(a, "cancelada", "Consulta cancelada."); } }));
-    if (p.whatsapp) acts.push(h("a", { class: "btn btn--xs", href: waLink(p, msg), target: "_blank", rel: "noopener" }, icon("brand-whatsapp"), "WhatsApp"));
+    if (p.whatsapp) acts.push(h("a", { class: "btn btn--xs", href: waLink(p, msg), target: "_blank", rel: "noopener", title: live ? "Abre o WhatsApp com a confirmação e o link do Google Agenda" : "Abre o WhatsApp" }, icon("brand-whatsapp"), live ? "Enviar por WhatsApp" : "WhatsApp"));
+    if (live && p.email) acts.push(h("a", { class: "btn btn--xs", href: U.mailHref(p.email, "Sua consulta com a Dra. Aline Souza", msg), title: "Abre o e-mail com a confirmação e o link do Google Agenda" }, icon("mail"), "Enviar por e-mail"));
     return h("li", { class: "appt" + (a.status === "solicitada" ? " appt--pend" : "") },
       h("div", { class: "appt__time" }, opts.withDate ? h("small", null, U.fmtShort(a.date)) : null, U.fmtTime(a.time)),
       h("div", { class: "appt__who" },
         h("b", null, h("button", { type: "button", class: "lnk", onclick: function () { openPatient(a.patient_id); } }, p.name), badge(a.status)),
-        h("span", null, (MODS[a.modality] || "") + (a.first_visit ? " · primeira consulta" : "") + (p.whatsapp ? " · " + U.fmtPhone(p.whatsapp) : "")),
+        h("span", null, unitTxt(a) + (a.first_visit ? " · primeira consulta" : "") + (p.whatsapp ? " · " + U.fmtPhone(p.whatsapp) : "")),
         a.reason ? h("span", null, "Motivo: " + a.reason) : null,
         a.quiz_summary ? answers(a.quiz_summary) : null,
         h("span", { class: "hint" }, "Protocolo " + a.protocol)),
@@ -272,11 +276,11 @@
         if (patient) sel.value = patient.id;
         var date = h("input", { id: "n-date", type: "date", min: today, value: U.addDays(today, 1) });
         var time = h("select", { id: "n-time" });
-        var mod = h("select", { id: "n-mod" }, h("option", { value: "presencial" }, "Presencial"), h("option", { value: "online" }, "Online"));
+        var mod = h("select", { id: "n-mod" }, U.UNITS.map(function (u) { return h("option", { value: u.id }, u.text); }));
         var reason = h("input", { id: "n-reason", type: "text", maxlength: "300" });
         var hint = h("p", { class: "hint" }, "");
         function fill() {
-          var free = date.value ? U.freeSlots(sch, date.value, today) : [];
+          var free = date.value ? U.freeSlots(sch, date.value, today, mod.value) : [];
           time.textContent = "";
           free.forEach(function (x) { time.appendChild(h("option", { value: x }, U.fmtTime(x))); });
           time.appendChild(h("option", { value: "__outro" }, "Outro horário…"));
@@ -284,17 +288,17 @@
         }
         var other = h("input", { id: "n-other", type: "time", hidden: true, step: "900" });
         time.addEventListener("change", function () { other.hidden = time.value !== "__outro"; });
-        date.addEventListener("change", fill); fill();
+        date.addEventListener("change", fill); mod.addEventListener("change", fill); fill();
         box.appendChild(h("h2", null, "Nova consulta"));
         box.appendChild(h("div", { class: "form__grid", style: "grid-template-columns:1fr" },
           field("Paciente", sel, "n-pat"), field("Data", date, "n-date"), field("Horário", h("div", { style: "display:grid;gap:8px" }, time, other, hint), "n-time"),
-          field("Modalidade", mod, "n-mod"), field("Motivo (opcional)", reason, "n-reason")));
+          field("Local", mod, "n-mod"), field("Motivo (opcional)", reason, "n-reason")));
         if (!pats.length) box.appendChild(h("p", { class: "form__error" }, "Cadastre um paciente antes de criar a consulta."));
         box.appendChild(h("div", { class: "adm-dialog__actions" }, btn("Cancelar", { onclick: function () { close(); } }),
           btn("Criar consulta", { cls: "btn--primary", disabled: !pats.length, onclick: function () {
             var tm = time.value === "__outro" ? other.value : time.value;
             if (!tm || !date.value) { toast("Informe data e horário.", true); return; }
-            A.createAppointment({ patient_id: sel.value, date: date.value, time: tm, modality: mod.value, reason: reason.value, status: "confirmada" })
+            A.createAppointment({ patient_id: sel.value, date: date.value, time: tm, unit: mod.value, reason: reason.value, status: "confirmada" })
               .then(function () { close(true); toast("Consulta criada."); renderView(); }).catch(fail);
           } })));
       });
@@ -498,41 +502,53 @@
       m.textContent = "";
       m.appendChild(h("h1", null, "Configurações da agenda"));
       m.appendChild(h("p", { class: "adm-sub" }, "O que você definir aqui aparece, na hora, no calendário do site."));
-      var weekCard = h("div", { class: "adm-card" }, h("h2", null, "Dias e horários de atendimento"));
-      var wkBox = h("div");
+      var weekCard = h("div", { class: "adm-card" }, h("h2", null, "Dias e horários de atendimento, por local"));
+      weekCard.appendChild(h("p", null, "Cada local tem a sua agenda. Quem não tem dias liberados aparece no site como “sem datas por enquanto”. Os horários são da Dra. Aline: o que for reservado em um local some dos outros."));
+      var curUnit = "salvador", unitBox = h("div", { class: "units", role: "radiogroup", "aria-label": "Local" }), wkBox = h("div");
+      st.slots = st.slots || {};
+      U.UNITS.forEach(function (u) { if (!st.slots[u.id] || Array.isArray(st.slots[u.id])) st.slots[u.id] = {}; });
+      function drawUnits() {
+        unitBox.textContent = "";
+        U.UNITS.forEach(function (u) {
+          var n = Object.keys(st.slots[u.id]).filter(function (k) { return st.slots[u.id][k].length; }).length;
+          unitBox.appendChild(h("button", { type: "button", class: "unit" + (n ? "" : " unit--soon"), role: "radio", "aria-checked": String(u.id === curUnit), onclick: function () { curUnit = u.id; drawUnits(); drawWeek(); } },
+            h("b", { class: "unit__name" }, u.label), h("span", { class: "unit__sub" }, n ? n + (n > 1 ? " dias por semana" : " dia por semana") : "Sem datas por enquanto")));
+        });
+      }
       function drawWeek() {
+        var sl = st.slots[curUnit];
         wkBox.textContent = "";
         [1, 2, 3, 4, 5, 6, 0].forEach(function (d) {
-          var on = st.slots[String(d)] && st.slots[String(d)].length > 0 || st._on && st._on[d];
-          var times = (st.slots[String(d)] || []).slice().sort();
-          var cb = h("input", { type: "checkbox", id: "wk-" + d, checked: !!(times.length || (st._on && st._on[d])), onchange: function () {
-            st._on = st._on || {}; st._on[d] = cb.checked;
-            if (!cb.checked) delete st.slots[String(d)]; else st.slots[String(d)] = st.slots[String(d)] || [];
-            drawWeek();
+          var key = curUnit + ":" + d, times = (sl[String(d)] || []).slice().sort();
+          var cb = h("input", { type: "checkbox", id: "wk-" + d, checked: !!(times.length || (st._on && st._on[key])), onchange: function () {
+            st._on = st._on || {}; st._on[key] = cb.checked;
+            if (!cb.checked) delete sl[String(d)]; else sl[String(d)] = sl[String(d)] || [];
+            drawWeek(); drawUnits();
           } });
           var row = h("div", { class: "wk" }, h("label", { class: "wk__day", for: "wk-" + d }, cb, U.cap(U.DAYS[d].replace("-feira", ""))));
           var tl = h("div", { class: "wk__times" });
           if (cb.checked) {
             times.forEach(function (t) {
-              tl.appendChild(h("span", { class: "slot-chip" }, U.fmtTime(t), h("button", { type: "button", "aria-label": "Remover o horário " + U.fmtTime(t), onclick: function () { st.slots[String(d)] = times.filter(function (x) { return x !== t; }); drawWeek(); } }, icon("x"))));
+              tl.appendChild(h("span", { class: "slot-chip" }, U.fmtTime(t), h("button", { type: "button", "aria-label": "Remover o horário " + U.fmtTime(t), onclick: function () { sl[String(d)] = times.filter(function (x) { return x !== t; }); drawWeek(); drawUnits(); } }, icon("x"))));
             });
             var ni = h("input", { type: "time", "aria-label": "Novo horário de " + U.DAYS[d], step: "900" });
             tl.appendChild(h("span", { class: "wk__add field" }, ni, btn("Adicionar", { cls: "btn--xs", onclick: function () {
               if (!/^\d{2}:\d{2}$/.test(ni.value)) { toast("Informe um horário.", true); return; }
-              var arr = st.slots[String(d)] || []; if (arr.indexOf(ni.value) < 0) arr.push(ni.value); st.slots[String(d)] = arr.sort(); drawWeek();
+              var arr = sl[String(d)] || []; if (arr.indexOf(ni.value) < 0) arr.push(ni.value); sl[String(d)] = arr.sort(); drawWeek(); drawUnits();
             } })));
             if (!times.length) tl.appendChild(h("span", { class: "hint", style: "margin:0" }, "Sem horários: o dia não aparece no site."));
-          } else tl.appendChild(h("span", { class: "hint", style: "margin:0" }, "Sem atendimento por consulta online."));
+          } else tl.appendChild(h("span", { class: "hint", style: "margin:0" }, "Sem atendimento neste dia."));
           row.appendChild(tl); wkBox.appendChild(row);
         });
       }
-      drawWeek();
+      drawUnits(); drawWeek();
+      weekCard.appendChild(unitBox);
       var hz = h("input", { id: "cf-hz", type: "number", min: "7", max: "365", value: String(st.horizon_days) });
       var mn = h("input", { id: "cf-mn", type: "number", min: "0", max: "30", value: String(st.min_notice_days) });
       weekCard.appendChild(wkBox);
       weekCard.appendChild(h("div", { class: "fieldrow", style: "margin-top:18px" }, field("Mostrar datas até (dias à frente)", hz, "cf-hz"), field("Antecedência mínima (dias)", mn, "cf-mn")));
       weekCard.appendChild(h("div", { class: "book__actions", style: "justify-content:flex-end" }, btn("Salvar agenda", { cls: "btn--primary", onclick: function () {
-        var clean = {}; Object.keys(st.slots).forEach(function (k) { if (st.slots[k].length) clean[k] = st.slots[k]; });
+        var clean = {}; Object.keys(st.slots).forEach(function (u) { clean[u] = {}; Object.keys(st.slots[u]).forEach(function (k) { if (st.slots[u][k].length) clean[u][k] = st.slots[u][k]; }); });
         A.saveSettings({ slots: clean, horizon_days: Math.min(365, Math.max(7, parseInt(hz.value, 10) || 60)), min_notice_days: Math.min(30, Math.max(0, parseInt(mn.value, 10) || 0)) }).then(function () { toast("Agenda salva."); renderView(); }).catch(fail);
       } })));
       m.appendChild(weekCard);

@@ -21,7 +21,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/css/style.css?v=20261216c">
+<link rel="stylesheet" href="assets/css/style.css?v=20261216o">
 <script>document.documentElement.classList.add("js");</script>
 <script type="application/ld+json">
 {
@@ -37,7 +37,10 @@
    "description": "Gastroenterologista em Salvador, com foco em disbiose intestinal e desordens do eixo cérebro-intestino. Consultas presenciais e online.",
    "url": "https://www.vtgmotors.com.br/aline/",
    "image": "https://www.vtgmotors.com.br/aline/assets/img/aline-4-960.webp",
-   "telephone": "+55 71 98404-6000",
+   "telephone": [
+    "+55 71 3140-6000",
+    "+55 71 98404-6000"
+   ],
    "email": "contato@alinesouzagastro.com.br",
    "address": {
     "@type": "PostalAddress",
@@ -58,7 +61,7 @@
       "Friday"
      ],
      "opens": "08:30",
-     "closes": "18:00"
+     "closes": "17:00"
     }
    ],
    "identifier": [
@@ -128,7 +131,10 @@
    "url": "https://www.vtgmotors.com.br/aline/",
    "image": "https://www.vtgmotors.com.br/aline/assets/img/og.jpg",
    "logo": "https://www.vtgmotors.com.br/aline/assets/img/logo-completa.png",
-   "telephone": "+55 71 98404-6000",
+   "telephone": [
+    "+55 71 3140-6000",
+    "+55 71 98404-6000"
+   ],
    "email": "contato@alinesouzagastro.com.br",
    "address": {
     "@type": "PostalAddress",
@@ -149,7 +155,7 @@
       "Friday"
      ],
      "opens": "08:30",
-     "closes": "18:00"
+     "closes": "17:00"
     }
    ],
    "hasMap": "https://www.google.com/maps/search/?api=1&query=Rua%20Arthur%20de%20Azevedo%20Machado%2C%201459%2C%20Edif%C3%ADcio%20ITC%2C%20STIEP%2C%20Salvador-BA%2C%2041770-790",
@@ -250,8 +256,10 @@
       <div class="book__main">
 
         <section class="book__panel" data-step="1" aria-labelledby="st1-t">
-          <h2 id="st1-t">Escolha a data</h2>
-          <p class="book__hint">Atendo às terças, quintas e sextas, pela manhã. Os dias com vaga aparecem em destaque.</p>
+          <h2 id="st1-t">Escolha o local e a data</h2>
+          <p class="book__hint">Em Salvador e online, atendo às terças, quintas e sextas, pela manhã. Os dias com vaga aparecem em destaque.</p>
+          <p class="units__label" id="units-l">Onde você prefere ser atendido(a)?</p>
+          <div class="units" data-units data-wa="https://wa.me/5571984046000?text=Ol%C3%A1%21%20Vim%20pelo%20site%20e%20gostaria%20de%20agendar%20uma%20consulta%20com%20a%20Dra.%20Aline%20Souza." role="radiogroup" aria-labelledby="units-l"></div>
           <div class="book__cols">
           <div class="book__col">
           <div class="cal" data-cal>
@@ -291,13 +299,6 @@
               <div class="field"><label for="f-whats">WhatsApp</label><input id="f-whats" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(71) 90000-0000" required aria-describedby="err-whatsapp"><p class="field__err" id="err-whatsapp" hidden></p></div>
               <div class="field"><label for="f-email">E-mail</label><input id="f-email" name="email" type="email" autocomplete="email" required aria-describedby="err-email"><p class="field__err" id="err-email" hidden></p></div>
               <div class="field"><label for="f-nasc">Data de nascimento</label><input id="f-nasc" name="birth_date" type="date" autocomplete="bday" required aria-describedby="err-birth_date"><p class="field__err" id="err-birth_date" hidden></p></div>
-              <fieldset class="field choice-group" aria-describedby="err-modality"><legend>Como prefere a consulta?</legend>
-                <div class="choices">
-                  <div class="choice"><input type="radio" id="m-pres" name="modality" value="presencial"><label for="m-pres"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 21l18 0" /> <path d="M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16" /> <path d="M9 21v-4a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v4" /> <path d="M10 9l4 0" /> <path d="M12 7l0 4" /></svg><span><b>Presencial</b><small>Em Salvador, no meu consultório</small></span></label></div>
-                  <div class="choice"><input type="radio" id="m-onl" name="modality" value="online"><label for="m-onl"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 10l4.553 -2.276a1 1 0 0 1 1.447 .894v6.764a1 1 0 0 1 -1.447 .894l-4.553 -2.276v-4" /> <path d="M3 8a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2l0 -8" /></svg><span><b>Online</b><small>Por vídeo, de onde você estiver</small></span></label></div>
-                </div>
-                <p class="field__err" id="err-modality" hidden></p>
-              </fieldset>
               <fieldset class="field choice-group field--wide"><legend>É a sua primeira consulta comigo?</legend>
                 <div class="choices choices--inline">
                   <div class="choice choice--sm"><input type="radio" id="p-sim" name="first_visit" value="sim" checked><label for="p-sim"><span>Sim</span></label></div>
@@ -356,6 +357,18 @@
             <div><dt>Horário</dt><dd data-c-time></dd></div>
             <div><dt>Modalidade</dt><dd data-c-mod></dd></div>
           </dl>
+          <div class="remind" data-remind>
+            <h3>Guarde na sua agenda</h3>
+            <p class="remind__hint">Você pode deixar o horário anotado agora. Ele fica marcado como “a confirmar” até a equipe falar com você.</p>
+            <div class="remind__btns" data-remind-btns></div>
+            <p class="remind__online" data-remind-online hidden></p>
+            <h3 class="remind__sub">Receba estes dados</h3>
+            <div class="remind__btns">
+              <a class="btn" data-send-wa href="#" target="_blank" rel="noopener"><svg class="" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.86 9.86 0 0 0 12.04 2zm0 18.15h-.01a8.23 8.23 0 0 1-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.22 8.22 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24a8.24 8.24 0 0 1 8.24 8.25c0 4.54-3.7 8.23-8.23 8.23zm4.52-6.16c-.25-.12-1.47-.72-1.69-.8-.23-.09-.39-.13-.56.12-.16.25-.64.8-.78.97-.14.16-.29.19-.54.06a6.74 6.74 0 0 1-3.35-2.93c-.25-.44.25-.41.72-1.36.08-.16.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48a.92.92 0 0 0-.67.31c-.23.25-.87.85-.87 2.07s.89 2.4 1.01 2.57c.12.16 1.75 2.67 4.24 3.75 1.58.68 2.2.74 2.99.62.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.08.14-1.18-.06-.11-.22-.17-.47-.29z"/></svg>No meu WhatsApp</a>
+              <a class="btn" data-send-mail href="#"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10" /> <path d="M3 7l9 6l9 -6" /></svg>No meu e-mail</a>
+            </div>
+            <p class="remind__hint">Abre o seu WhatsApp ou o seu e-mail com a mensagem pronta, com data, horário, local e o link da agenda. É só enviar.</p>
+          </div>
           <ol class="steps confirm__steps">
             <li class="step"><p>A equipe entra em contato pelo WhatsApp para confirmar o horário.</p></li>
             <li class="step"><p>Para alterar ou cancelar, fale com a equipe informando o protocolo.</p></li>
@@ -406,10 +419,11 @@
       <div>
         <h2>Contato</h2>
         <ul>
+          <li><a class="ico" href="tel:+557131406000"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>Telefone (71) 3140-6000</a></li>
           <li><a class="ico" href="https://wa.me/5571984046000?text=Ol%C3%A1%21%20Vim%20pelo%20site%20e%20gostaria%20de%20agendar%20uma%20consulta%20com%20a%20Dra.%20Aline%20Souza." target="_blank" rel="noopener"><svg class="" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.86 9.86 0 0 0 12.04 2zm0 18.15h-.01a8.23 8.23 0 0 1-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.22 8.22 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24a8.24 8.24 0 0 1 8.24 8.25c0 4.54-3.7 8.23-8.23 8.23zm4.52-6.16c-.25-.12-1.47-.72-1.69-.8-.23-.09-.39-.13-.56.12-.16.25-.64.8-.78.97-.14.16-.29.19-.54.06a6.74 6.74 0 0 1-3.35-2.93c-.25-.44.25-.41.72-1.36.08-.16.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48a.92.92 0 0 0-.67.31c-.23.25-.87.85-.87 2.07s.89 2.4 1.01 2.57c.12.16 1.75 2.67 4.24 3.75 1.58.68 2.2.74 2.99.62.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.08.14-1.18-.06-.11-.22-.17-.47-.29z"/></svg>WhatsApp +55 71 98404-6000</a></li>
           <li><a class="ico" href="mailto:contato@alinesouzagastro.com.br"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7 7.5 6 7.5-6"/></svg>contato@alinesouzagastro.com.br</a></li>
           <li><a class="ico" href="https://www.instagram.com/alinesouzagastro/" target="_blank" rel="noopener"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="3.6"/><circle cx="16.6" cy="7.4" r=".6" fill="currentColor"/></svg>@alinesouzagastro</a></li>
-          <li><span class="ico"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Segunda a sexta, 8h30 às 18h</span></li>
+          <li><span class="ico"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Segunda a sexta, 8h30 às 17h</span></li>
         </ul>
       </div>
       <nav aria-label="Rodapé">
@@ -421,9 +435,9 @@
   </div>
 </footer>
 <a class="wa-float" href="https://wa.me/5571984046000?text=Ol%C3%A1%21%20Vim%20pelo%20site%20e%20gostaria%20de%20agendar%20uma%20consulta%20com%20a%20Dra.%20Aline%20Souza." target="_blank" rel="noopener" aria-label="Falar pelo WhatsApp"><svg class="" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.86 9.86 0 0 0 12.04 2zm0 18.15h-.01a8.23 8.23 0 0 1-4.2-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.22 8.22 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24a8.24 8.24 0 0 1 8.24 8.25c0 4.54-3.7 8.23-8.23 8.23zm4.52-6.16c-.25-.12-1.47-.72-1.69-.8-.23-.09-.39-.13-.56.12-.16.25-.64.8-.78.97-.14.16-.29.19-.54.06a6.74 6.74 0 0 1-3.35-2.93c-.25-.44.25-.41.72-1.36.08-.16.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48a.92.92 0 0 0-.67.31c-.23.25-.87.85-.87 2.07s.89 2.4 1.01 2.57c.12.16 1.75 2.67 4.24 3.75 1.58.68 2.2.74 2.99.62.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.08.14-1.18-.06-.11-.22-.17-.47-.29z"/></svg><span>WhatsApp</span></a>
-<script src="assets/js/site.js?v=20261216c" defer></script>
-<script src="assets/js/config.js?v=20261216c" defer></script>
-<script src="assets/js/api.js?v=20261216c" defer></script>
-<script src="assets/js/booking.js?v=20261216c" defer></script>
+<script src="assets/js/site.js?v=20261216o" defer></script>
+<script src="assets/js/config.js?v=20261216o" defer></script>
+<script src="assets/js/api.js?v=20261216o" defer></script>
+<script src="assets/js/booking.js?v=20261216o" defer></script>
 </body>
 </html>
