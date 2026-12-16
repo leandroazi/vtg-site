@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-BR" data-tema="escuro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>VTG · Entrar</title>
+<link rel="icon" href="/despachante/simbolo.png">
+<script>
+// Mesmo tema (claro/escuro) dos portais: a escolha fica guardada na chave giro_tema.
+try { var t = localStorage.getItem("giro_tema"); if (t === "claro" || t === "escuro") document.documentElement.dataset.tema = t; } catch (e) {}
+</script>
+<style>
+:root { --bg:#07111f; --card:#0f2238; --stroke:#1f3652; --txt:#eaf1f8; --muted:#8ea3b8; --azul:#0A6CF0; --azul2:#008FFD; }
+:root[data-tema="claro"] { --bg:#eef2f7; --card:#ffffff; --stroke:#d5dce5; --txt:#0b1b2b; --muted:#5b6b7d; }
+* { box-sizing:border-box; }
+html, body { margin:0; }
+body { background:var(--bg); color:var(--txt); font:15px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; min-height:100vh; }
+.centro { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px 16px; }
+.logo { width:min(260px,60vw); height:auto; margin-bottom:18px; }
+.caixa { width:min(420px,100%); background:var(--card); border:1px solid var(--stroke); border-radius:16px; padding:22px; }
+h1 { font-size:24px; margin:0 0 4px; }
+.sub { color:var(--muted); font-size:14px; margin:0 0 18px; }
+fieldset { border:0; padding:0; margin:0; min-width:0; }
+legend { font-size:13px; color:var(--muted); padding:0; margin-bottom:6px; }
+.opcoes { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.opcoes label { position:relative; display:block; }
+.opcoes input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.opcoes span { display:flex; align-items:center; justify-content:center; padding:12px; border:1px solid var(--stroke); border-radius:10px; font-weight:600; }
+.opcoes label:hover span { border-color:var(--azul2); }
+.opcoes input:checked + span { border-color:var(--azul2); background:rgba(0,143,253,.14); box-shadow:inset 0 0 0 1px var(--azul2); }
+.opcoes input:focus-visible + span { outline:2px solid var(--azul2); outline-offset:2px; }
+.entrar { appearance:none; border:0; width:100%; margin-top:16px; background:var(--azul); color:#fff; padding:14px 16px; border-radius:10px; font:600 14px inherit; font-family:inherit; cursor:pointer; }
+.entrar:hover { filter:brightness(1.08); }
+.entrar:focus-visible { outline:2px solid var(--azul2); outline-offset:2px; }
+.linha-links { display:flex; justify-content:flex-end; margin-top:12px; }
+.linkbtn { background:none; border:0; padding:0; color:var(--azul2); font:inherit; font-size:13px; font-weight:500; cursor:pointer; }
+</style>
+</head>
+<body>
+<main class="centro">
+  <img class="logo" src="/despachante/logo.png" alt="VTG" width="700" height="168">
+  <div class="caixa">
+    <h1>Entrar</h1>
+    <p class="sub">Escolha o seu acesso para continuar.</p>
+    <form id="f">
+      <fieldset>
+        <legend>Eu sou</legend>
+        <div class="opcoes">
+          <label><input type="radio" name="perfil" value="/despachante/" checked><span>Despachante</span></label>
+          <label><input type="radio" name="perfil" value="/vendedor/"><span>Vendedor</span></label>
+        </div>
+      </fieldset>
+      <button type="submit" class="entrar">Continuar</button>
+    </form>
+    <div class="linha-links"><button type="button" class="linkbtn" id="tema">Tema claro/escuro</button></div>
+  </div>
+</main>
+<script>
+(function () {
+  var CHAVE = "vtg_entrar_perfil";
+  var radios = document.querySelectorAll('input[name="perfil"]');
+  // Lembra a última escolha neste aparelho (só "/despachante/" ou "/vendedor/").
+  try {
+    var ultimo = localStorage.getItem(CHAVE);
+    for (var i = 0; i < radios.length; i++) if (radios[i].value === ultimo) radios[i].checked = true;
+  } catch (e) {}
+  document.getElementById("f").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var marcado = document.querySelector('input[name="perfil"]:checked');
+    if (!marcado) return;
+    try { localStorage.setItem(CHAVE, marcado.value); } catch (e) {}
+    location.href = marcado.value;
+  });
+  document.getElementById("tema").addEventListener("click", function () {
+    var novo = document.documentElement.dataset.tema === "claro" ? "escuro" : "claro";
+    document.documentElement.dataset.tema = novo;
+    try { localStorage.setItem("giro_tema", novo); } catch (e) {}
+  });
+})();
+</script>
+</body>
+</html>
