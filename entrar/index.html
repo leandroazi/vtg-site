@@ -9,6 +9,8 @@
 <script>
 // Mesmo tema (claro/escuro) dos portais: a escolha fica guardada na chave giro_tema.
 try { var t = localStorage.getItem("giro_tema"); if (t === "claro" || t === "escuro") document.documentElement.dataset.tema = t; } catch (e) {}
+// Logo: no tema claro as letras V e T ficam em chumbo escuro; no escuro vale a prata original.
+function logoDoTema() { return "/despachante/" + (document.documentElement.dataset.tema === "claro" ? "logo-claro.png" : "logo.png"); }
 </script>
 <style>
 :root { --bg:#07111f; --card:#0f2238; --stroke:#1f3652; --txt:#eaf1f8; --muted:#8ea3b8; --azul:#0A6CF0; --azul2:#008FFD; }
@@ -39,7 +41,8 @@ legend { font-size:13px; color:var(--muted); padding:0; margin-bottom:6px; }
 </head>
 <body>
 <main class="centro">
-  <img class="logo" src="/despachante/logo.png" alt="VTG" width="700" height="168">
+  <img class="logo" id="logo" alt="VTG" width="700" height="168">
+  <script>document.getElementById("logo").src = logoDoTema();</script>
   <div class="caixa">
     <h1>Entrar</h1>
     <p class="sub">Escolha o seu acesso para continuar.</p>
@@ -76,6 +79,7 @@ legend { font-size:13px; color:var(--muted); padding:0; margin-bottom:6px; }
     var novo = document.documentElement.dataset.tema === "claro" ? "escuro" : "claro";
     document.documentElement.dataset.tema = novo;
     try { localStorage.setItem("giro_tema", novo); } catch (e) {}
+    document.getElementById("logo").src = logoDoTema();
   });
 })();
 </script>
