@@ -108,35 +108,26 @@ async function pubFicha(token) {
   $("#cp").onclick = async (e) => { try { await navigator.clipboard.writeText(fichaTexto(f)); e.target.textContent = "Copiado!"; } catch { e.target.textContent = "Não foi possível copiar"; } };
 }
 
-// ====================== entrada e login ======================
-function landing() {
-  root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG">
-    <div class="hero"><h1>Sua operação automotiva, em um só lugar.</h1><p>Consulte veículos, gerencie negócios e acompanhe transferências com uma plataforma feita para quem vive do mercado automotivo.</p></div>
-    <div class="escolhas">
-      <div class="escolha"><div class="ico">${ico("car", 32)}</div><h2>Sou vendedor</h2><p>Controle seu estoque, consulte placas, anuncie veículos, registre vendas e acompanhe seus resultados.</p><a class="btn" href="#/entrar/vendedor">Acessar como vendedor</a></div>
-      <div class="escolha"><div class="ico">${ico("folder", 32)}</div><h2>Sou despachante</h2><p>Receba documentos, acompanhe transferências, gerencie pendências e organize seus clientes.</p><a class="btn" href="#/entrar/despachante">Acessar como despachante</a></div>
-    </div>
-    <div class="rodape-pub">Validar um laudo? Escaneie o QR Code do PDF com a câmera do celular.<br><button class="linkbtn" id="tm">Alternar tema claro/escuro</button></div></div>`;
-  $("#tm").onclick = alternarTema;
-}
-
-function telaLogin(papel, modo = "entrar") {
-  const nomePapel = papel === "despachante" ? "despachante" : "vendedor";
+// ====================== entrada e login (só despachante) ======================
+// Este portal é só do despachante. O acesso do vendedor fica em outra pasta do site (/vendedor), com sessão própria.
+function telaLogin(modo = "entrar") {
   const cad = modo === "cadastrar";
   root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG">
-    <div class="caixa"><h1>${cad ? (papel === "despachante" ? "Cadastrar escritório" : "Criar conta") : "Acesso do " + nomePapel}</h1>
+    <div class="caixa"><h1>${cad ? "Cadastrar escritório" : "Acesso do despachante"}</h1>
     <p class="muted small">${cad ? "Informe seus dados para criar o acesso." : "Entre com seu e-mail e senha."}</p>
     <form id="f">
-      ${cad ? `<label>${papel === "despachante" ? "Nome do escritório" : "Seu nome"}</label><input name="nome" required maxlength="80" autocomplete="organization">` : ""}
+      ${cad ? `<label>Nome do escritório</label><input name="nome" required maxlength="80" autocomplete="organization">` : ""}
       <label>E-mail</label><input name="email" type="email" required autocomplete="email">
       <label>Senha</label><input name="senha" type="password" required minlength="8" autocomplete="${cad ? "new-password" : "current-password"}" placeholder="${cad ? "Mínimo de 8 caracteres" : ""}">
       <div style="margin-top:16px;display:grid;gap:8px"><button type="submit" id="ok">${cad ? "Cadastrar" : "Entrar"}</button></div>
       <div id="aviso"></div>
     </form>
-    <div class="linha-links">${cad ? '<button class="linkbtn" id="alt">Já tenho conta</button>' : `<button class="linkbtn" id="esq">Esqueci minha senha</button><button class="linkbtn" id="alt">${papel === "despachante" ? "Cadastrar escritório" : "Criar conta"}</button>`}
-      <a href="#/">Voltar</a></div></div></div>`;
+    <div class="linha-links">${cad ? '<button class="linkbtn" id="alt">Já tenho conta</button>' : '<button class="linkbtn" id="esq">Esqueci minha senha</button><button class="linkbtn" id="alt">Cadastrar escritório</button>'}
+      <button class="linkbtn" id="tm">Tema claro/escuro</button></div>
+    <p class="muted small" style="margin:14px 0 0">É vendedor? <a href="/vendedor/">Acesse o portal do vendedor</a>.</p></div></div>`;
   const aviso = $("#aviso");
-  $("#alt").onclick = () => telaLogin(papel, cad ? "entrar" : "cadastrar");
+  $("#alt").onclick = () => telaLogin(cad ? "entrar" : "cadastrar");
+  $("#tm").onclick = alternarTema;
   if ($("#esq")) $("#esq").onclick = async () => {
     const email = $("#f").email.value.trim(); if (!email) return msg(aviso, "Digite seu e-mail acima e toque de novo.");
     const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
@@ -147,14 +138,14 @@ function telaLogin(papel, modo = "entrar") {
     const email = f.email.value.trim(), senha = f.senha.value;
     try {
       if (cad) {
-        const { data, error } = await sb.auth.signUp({ email, password: senha, options: { data: { papel, escritorio: f.nome.value.trim() }, emailRedirectTo: location.origin + location.pathname } });
+        const { data, error } = await sb.auth.signUp({ email, password: senha, options: { data: { papel: "despachante", escritorio: f.nome.value.trim() }, emailRedirectTo: location.origin + location.pathname } });
         if (error) throw error;
         if (!data.session) { msg(aviso, "Enviamos um e-mail de confirmação. Abra o link para ativar a conta e depois entre.", "ok"); btn.disabled = false; return; }
       } else {
         const { error } = await sb.auth.signInWithPassword({ email, password: senha });
         if (error) throw error;
       }
-      await entrarNoPortal(papel);
+      await entrarNoPortal();
     } catch (e) {
       const m = String(e?.message || "");
       msg(aviso, /Invalid login/i.test(m) ? "E-mail ou senha incorretos." : /already registered/i.test(m) ? "Este e-mail já tem cadastro. Use Entrar." : /confirm/i.test(m) ? "Confirme o e-mail antes de entrar." : /rate|limit/i.test(m) ? "Muitas tentativas. Aguarde alguns minutos." : "Não foi possível concluir. Confira os dados e tente de novo.");
@@ -163,64 +154,50 @@ function telaLogin(papel, modo = "entrar") {
   };
 }
 
-async function acessoDireto(papel) {
+async function acessoDireto() {
   root.innerHTML = '<div class="centro"><p class="muted">Entrando…</p></div>';
   await carregarPerfil();
   if (!user) {
     const { error } = await sb.auth.signInAnonymously();
-    if (error) return telaLogin(papel);
+    if (error) return telaLogin();
     await carregarPerfil();
   }
-  if (!user) return telaLogin(papel);
-  if (!papeis.includes(papel)) {
-    const { error } = await sb.from("papeis").insert({ papel });
-    if (error) return telaLogin(papel);
-    if (papel === "despachante") await sb.from("escritorios").upsert({ nome: "Despachante Bahia" });
+  if (!user) return telaLogin();
+  if (!papeis.includes("despachante")) {
+    const { error } = await sb.from("papeis").insert({ papel: "despachante" });
+    if (error) return telaLogin();
+    await sb.from("escritorios").upsert({ nome: "Despachante Bahia" });
   }
-  if (papel === "despachante" && (!escritorio || escritorio.nome === "Meu escritório")) {
+  if (!escritorio || escritorio.nome === "Meu escritório") {
     await sb.from("escritorios").upsert({ nome: "Despachante Bahia" }); await carregarPerfil();
   }
-  await entrarNoPortal(papel);
+  await entrarNoPortal();
 }
 
-async function entrarNoPortal(papelPedido) {
+async function entrarNoPortal() {
   await carregarPerfil();
   if (!user) return (location.hash = "#/");
-  if (papeis.includes(papelPedido)) return (location.hash = papelPedido === "despachante" ? "#/despachante/painel" : "#/vendedor");
-  // conta sem este perfil: oferece ativar (o servidor só reconhece o perfil que a conta realmente tem)
-  root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG"><div class="caixa"><h1>Perfil não ativo</h1>
-    <p class="muted">Esta conta ainda não tem o perfil de ${papelPedido}. Deseja ativá-lo agora?</p>
-    ${papelPedido === "despachante" ? '<label>Nome do escritório</label><input id="nm" maxlength="80">' : ""}
-    <div style="margin-top:14px;display:grid;gap:8px"><button id="at">Ativar perfil de ${papelPedido}</button><button class="sec" id="sa">Sair</button></div><div id="aviso"></div></div></div>`;
+  if (papeis.includes("despachante")) return (location.hash = "#/despachante/painel");
+  // Conta sem perfil de despachante: aqui não há o que ativar (o perfil só é criado pela equipe do VTG).
+  // Quem é vendedor é encaminhado ao portal do vendedor, que tem login e sessão próprios.
+  root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG"><div class="caixa"><h1>Esta conta não é de despachante</h1>
+    <p class="muted">Este portal é só para despachantes.${papeis.includes("vendedor") ? " Para entrar como vendedor, use o portal do vendedor." : " Os despachantes são cadastrados pela equipe do VTG."}</p>
+    <div style="margin-top:14px;display:grid;gap:8px">${papeis.includes("vendedor") ? '<a class="btn" href="/vendedor/">Ir para o portal do vendedor</a>' : ""}<button class="sec" id="sa">Sair</button></div></div></div>`;
   $("#sa").onclick = sair;
-  $("#at").onclick = async () => {
-    const { error } = await sb.from("papeis").insert({ papel: papelPedido });
-    if (error) return msg($("#aviso"), "Não foi possível ativar o perfil agora.");
-    if (papelPedido === "despachante") await sb.from("escritorios").upsert({ nome: ($("#nm").value || "").trim() || "Meu escritório" });
-    await entrarNoPortal(papelPedido);
-  };
 }
-async function sair() { await sb.auth.signOut(); user = null; papeis = []; escritorio = null; location.hash = "#/"; rotear(); }
+async function sair() { await sb.auth.signOut(); user = null; papeis = []; escritorio = null; identidade = null; location.hash = "#/"; rotear(); }
 
 // ====================== estrutura do portal ======================
 function portal({ perfil, nav, ativo, titulo, sub, corpo }) {
   const nome = nomeUsuario(), ini = (nome[0] || "U").toUpperCase();
   const link = ([id, rot, ic, soon, badge]) => `<a href="#/${perfil}/${id}" class="${ativo === id ? "ativo" : ""} ${soon ? "soon" : ""}">${ico(ic)}<span>${rot}</span>${badge ? `<span class="badge">${badge}</span>` : ""}</a>`;
-  const outro = papeis.length > 1 ? `<a href="#/${perfil === "despachante" ? "vendedor" : "despachante/painel"}">${ico("refresh")}<span>Alternar para ${perfil === "despachante" ? "vendedor" : "despachante"}</span></a>` : "";
-  root.innerHTML = `<div class="shell"><aside class="side"><img class="logo" src="logo.png" alt="VTG"><div class="perfil">${ico("user", 18)} ${perfil === "despachante" ? "Despachante" : "Vendedor"}</div>
-    <nav class="nav">${nav.map(link).join("")}${outro}</nav></aside>
+  root.innerHTML = `<div class="shell"><aside class="side"><img class="logo" src="logo.png" alt="VTG"><div class="perfil">${ico("user", 18)} Despachante</div>
+    <nav class="nav">${nav.map(link).join("")}</nav></aside>
     <div class="main"><div class="topo"><div class="tit"><h1>${esc(titulo)}</h1><p>${esc(sub || "")}</p></div>
       <div class="tools"><button class="icobtn" id="tm" title="Alternar tema">${getTema() === "escuro" ? "☀" : "☾"}</button><span class="usuario"><span class="avatar">${esc(ini)}</span><span class="nome">Olá, ${esc(nome)}</span></span><button class="sec sm" id="sair">Sair</button></div></div>
       <div class="conteudo">${corpo}</div></div></div>
     <nav class="tabbar">${nav.filter((n) => ["painel", "fila", "solicitacoes", "clientes", "perfil", "inicio"].includes(n[0])).map(([id, rot, ic]) => `<a href="#/${perfil}/${id}" class="${ativo === id ? "ativo" : ""}"><span class="i">${ico(ic, 20)}</span>${rot.split(" ")[0]}</a>`).join("")}</nav>`;
   $("#tm").onclick = alternarTema; $("#sair").onclick = sair;
-}
-
-// ====================== portal do vendedor (próxima etapa) ======================
-function vendedor() {
-  portal({ perfil: "vendedor", ativo: "inicio", titulo: "Portal do vendedor", sub: "Em construção",
-    nav: [["inicio", "Início", "home"]],
-    corpo: `<div class="cartao"><h2>Em breve</h2><p class="muted">O portal do vendedor (consulta de placas, estoque, anúncios, financeiro e vendas) está na próxima etapa.<br>Por enquanto, use o aplicativo VTG no iPhone. Os pacotes enviados ao despachante já podem ser recebidos pelo portal do despachante.</p></div>` });
 }
 
 // ====================== portal do despachante ======================
@@ -351,7 +328,7 @@ function telaIdentificacao(info) {
 }
 
 async function despachante(sub, arg) {
-  if (!papeis.includes("despachante")) return entrarNoPortal("despachante");
+  if (!papeis.includes("despachante")) return entrarNoPortal();
   // sem identificação (nome + CPF + termo) o painel não abre; o servidor também recusa receber pacotes e aceitar vínculos
   const { data: ident, error: eIdent } = await sb.rpc("despachante_identificacao");
   if (eIdent) {
@@ -582,13 +559,11 @@ async function rotear() {
   // Acesso aberto (sessão anônima, sem e-mail/senha): DESLIGADO. O servidor também recusa despachante anônimo
   // (servidor/11_fechar_despachante_anonimo.sql). Para reabrir em testes: ACESSO_ABERTO = true aqui E a chave
   // permitir_anonimo_despachante = true em app_config.
-  const perfilPedido = h[1] === "despachante" ? "despachante" : "vendedor";
-  if (h[0] === "login") return telaLogin(perfilPedido);
-  if (h[0] === "entrar") return ACESSO_ABERTO ? acessoDireto(perfilPedido) : (user && papeis.includes(perfilPedido) ? entrarNoPortal(perfilPedido) : telaLogin(perfilPedido));
-  if (h[0] === "vendedor") return user ? (papeis.includes("vendedor") ? vendedor() : entrarNoPortal("vendedor")) : (location.hash = "#/entrar/vendedor");
-  if (h[0] === "despachante") return user ? despachante(h[1] || "painel", h[2]) : (location.hash = "#/entrar/despachante");
-  if (user && papeis.length === 1) return (location.hash = papeis[0] === "despachante" ? "#/despachante/painel" : "#/vendedor");
-  landing();
+  if (h[0] === "despachante") return user ? despachante(h[1] || "painel", h[2]) : (location.hash = "#/entrar");
+  if (h[0] === "entrar" && ACESSO_ABERTO) return acessoDireto();
+  // qualquer outro endereço (inclusive os antigos #/vendedor e #/entrar/vendedor): sem login pede o login do despachante;
+  // com login confere o perfil (conta de vendedor não entra aqui)
+  return user ? entrarNoPortal() : telaLogin();
 }
 window.addEventListener("hashchange", rotear);
 // Link de "definir senha" gerado pelo painel de administração (o e-mail padrão do Supabase só chega a quem é da equipe):
