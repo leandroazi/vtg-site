@@ -59,14 +59,14 @@
   }
   /* ---------- lembrete na agenda e mensagens de confirmação ----------
      Opções em config.js (todas opcionais):
-       calendars:        ["google", "outlook", "ics"]  (quais aparecem e em que ordem; o primeiro vira o botão principal)
+       calendars:        ["google"]  (padrão). Para voltar com outras opções: ["google", "outlook", "ics"]; o primeiro vira o botão principal
        calendar_minutes: tempo reservado no evento (padrão 120 = intervalo entre os horários)
        online_link:      link fixo da sala de videochamada (ex.: Google Meet), usado nas consultas online
        clinic_address:   endereço do consultório em Salvador
        addresses:        { "sao-paulo": "...", "aracaju": "..." }  endereços das outras praças, quando houver */
   var CLINIC_ADDR = CFG.clinic_address || "Rua Arthur de Azevedo Machado, 1459, Edifício ITC, sala 2512, STIEP, Salvador-BA, CEP 41770-790";
   var CAL_MIN = CFG.calendar_minutes > 0 ? +CFG.calendar_minutes : 120;
-  var CAL_LIST = (CFG.calendars && CFG.calendars.length) ? CFG.calendars.slice() : ["google", "outlook", "ics"];
+  var CAL_LIST = (CFG.calendars && CFG.calendars.length) ? CFG.calendars.slice() : ["google"];
   var ONLINE_LINK = /^https:\/\//.test(CFG.online_link || "") ? CFG.online_link : "";
   function enc(t) { return encodeURIComponent(t); }
   /* Salvador fica em UTC-3 o ano todo (sem horário de verão) */

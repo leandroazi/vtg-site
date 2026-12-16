@@ -420,7 +420,8 @@
     goStep(4);
   }
 
-  /* lembrete na agenda (Google, Outlook ou arquivo .ics) e envio da mensagem pronta ao próprio paciente */
+  /* lembrete na agenda (hoje só o Google Agenda; Outlook e .ics voltam pela opção "calendars" do config.js).
+     O envio por WhatsApp e e-mail é automático (feito pelo sistema), por isso não há botões de envio aqui. */
   var CAL_LABEL = { google: "Google Agenda", outlook: "Outlook", ics: "Apple e outros (.ics)" };
   function fillRemind(c, ev, p) {
     var box = c.querySelector("[data-remind]");
@@ -448,10 +449,8 @@
       on.hidden = !a.online;
       on.textContent = a.online ? (a.onlineLink ? "Link da consulta online: " + a.onlineLink : "O link da consulta online é enviado pela equipe, junto com a confirmação.") : "";
     }
-    var msg = U.agendaMsg(ev, "patient");
-    var w = box.querySelector("[data-send-wa]"), m = box.querySelector("[data-send-mail]");
-    if (w) w.href = U.waHref(p.whatsapp, msg);
-    if (m) m.href = U.mailHref(p.email, "Sua consulta com a Dra. Aline Souza", msg);
+    var demo = box.querySelector("[data-remind-demo]");
+    if (demo) demo.hidden = A.mode !== "demo";
   }
 
   /* ---------- resumo do mapa de sintomas ---------- */

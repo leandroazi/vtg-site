@@ -1204,3 +1204,20 @@ h1, h2, h3 { overflow-wrap: break-word; }
   .demo-banner svg { width: 18px; height: 18px; }
   .demo-banner b { font-size: 0.92em; }
 }
+
+/* confirmação do agendamento: envio automático por WhatsApp e e-mail */
+.remind__auto { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 10px; font-size: 0.95rem; color: var(--ink); }
+.remind__auto svg { width: 20px; height: 20px; flex: none; margin-top: 2px; color: var(--petrol); }
+.remind__demo { margin: 6px 0 0; padding: 10px 14px; border: 1.5px dashed var(--cappuccino); border-radius: 12px; background: var(--sand); font-size: 0.9rem; color: var(--cocoa); }
+.remind__demo[hidden] { display: none; }
+
+/* ---------- auditoria de repetições: ajustes dos blocos enxugados ---------- */
+@media (min-width: 901px) { .facts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 34rem; } }
+.sym__more { margin: clamp(22px, 3vw, 34px) 0 0; font-size: 1rem; color: var(--ink-soft); }
+.sym__more .link-arrow { margin-left: 6px; white-space: nowrap; }
+.sym__more + .sym__note { margin-top: 18px; }
+.facts-note { margin: 14px 0 0; font-size: 0.95rem; color: var(--ink-soft); }
+.linklist { list-style: none; margin: 1.4em 0 0; padding: 0; display: grid; gap: 12px; }
+.linklist li { margin: 0; }
+.page-hero .creds { margin: 26px 0 0; }
+.prose .linklist { padding-left: 0; }
