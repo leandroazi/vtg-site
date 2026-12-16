@@ -21,6 +21,9 @@ const getTema = () => { try { return localStorage.getItem("giro_tema") || "escur
 const setTema = (t) => { document.documentElement.dataset.tema = t; try { localStorage.setItem("giro_tema", t); } catch {} };
 setTema(getTema());
 const alternarTema = () => { setTema(getTema() === "escuro" ? "claro" : "escuro"); rotear(); };
+// Logo: no tema claro as letras V e T ficam em chumbo escuro (logo-claro.png); sobre fundo sempre escuro
+// (barra lateral e cabeçalho público) vale a prata (logo.png).
+const logoSrc = () => (getTema() === "claro" ? "logo-claro.png" : "logo.png");
 
 // ---------- estado ----------
 let user = null, papeis = [];
@@ -40,7 +43,7 @@ function msg(el, texto, tipo = "err") { el.innerHTML = texto ? `<div class="msg 
 // ====================== entrada e login ======================
 function telaLogin(modo = "entrar") {
   const cad = modo === "cadastrar";
-  root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG">
+  root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG">
     <div class="caixa"><h1>${cad ? "Criar conta de vendedor" : "Acesso do vendedor"}</h1>
     <p class="muted small">${cad ? "Informe seus dados para criar o acesso." : "Entre com seu e-mail e senha."}</p>
     <form id="f">
@@ -88,13 +91,13 @@ async function entrarNoPortal() {
   if (papeis.includes("vendedor")) { if (!/^#\/inicio/.test(location.hash)) location.hash = "#/inicio"; else rotear(); return; }
   // conta de despachante (sem perfil de vendedor): não entra por aqui; o acesso dela é no portal do despachante
   if (papeis.includes("despachante")) {
-    root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG"><div class="caixa"><h1>Esta conta é de despachante</h1>
+    root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG"><div class="caixa"><h1>Esta conta é de despachante</h1>
       <p class="muted">Este portal é só para vendedores. Para entrar como despachante, use o portal do despachante.</p>
       <div style="margin-top:14px;display:grid;gap:8px"><a class="btn" href="/despachante/">Ir para o portal do despachante</a><button class="sec" id="sa">Sair</button></div></div></div>`;
     $("#sa").onclick = sair; return;
   }
   // conta sem nenhum perfil: oferece ativar o de vendedor (o servidor só aceita o perfil de vendedor por autoatribuição)
-  root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG"><div class="caixa"><h1>Perfil não ativo</h1>
+  root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG"><div class="caixa"><h1>Perfil não ativo</h1>
     <p class="muted">Esta conta ainda não tem o perfil de vendedor. Deseja ativá-lo agora?</p>
     <div style="margin-top:14px;display:grid;gap:8px"><button id="at">Ativar perfil de vendedor</button><button class="sec" id="sa">Sair</button></div><div id="aviso"></div></div></div>`;
   $("#sa").onclick = sair;
@@ -130,7 +133,7 @@ window.addEventListener("hashchange", rotear);
 // Link de "esqueci a senha" (e-mail): o supabase-js troca o código por uma sessão de recuperação; pedimos a nova senha.
 sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") novaSenha(); });
 function novaSenha() {
-  root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG"><div class="caixa"><h1>Nova senha</h1><form id="f"><label>Nova senha</label><input name="s" type="password" minlength="8" required autocomplete="new-password"><div style="margin-top:14px"><button type="submit">Salvar senha</button></div><div id="aviso"></div></form></div></div>`;
+  root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG"><div class="caixa"><h1>Nova senha</h1><form id="f"><label>Nova senha</label><input name="s" type="password" minlength="8" required autocomplete="new-password"><div style="margin-top:14px"><button type="submit">Salvar senha</button></div><div id="aviso"></div></form></div></div>`;
   $("#f").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: e.target.s.value }); if (error) return msg($("#aviso"), "Não foi possível alterar a senha."); history.replaceState(null, "", location.pathname + "#/"); rotear(); };
 }
 if (new URLSearchParams(location.search).get("code")) { /* retorno do e-mail: o supabase-js troca o código; depois limpamos a URL */
