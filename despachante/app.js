@@ -32,6 +32,9 @@ const getTema = () => { try { return localStorage.getItem("giro_tema") || "escur
 const setTema = (t) => { document.documentElement.dataset.tema = t; try { localStorage.setItem("giro_tema", t); } catch {} };
 setTema(getTema());
 const alternarTema = () => { setTema(getTema() === "escuro" ? "claro" : "escuro"); rotear(); };
+// Logo: no tema claro as letras V e T ficam em chumbo escuro (logo-claro.png); sobre fundo sempre escuro
+// (barra lateral e cabeçalho público) vale a prata (logo.png).
+const logoSrc = () => (getTema() === "claro" ? "logo-claro.png" : "logo.png");
 
 // Chave de teste: entrar sem login (precisa também da chave no servidor). LIGADA durante os testes; desligar antes de divulgar.
 const ACESSO_ABERTO = false;
@@ -113,7 +116,7 @@ async function pubFicha(token) {
 // Este portal é só do despachante. O acesso do vendedor fica em outra pasta do site (/vendedor), com sessão própria.
 function telaLogin(modo = "entrar") {
   const cad = modo === "cadastrar";
-  root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG">
+  root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG">
     <div class="caixa"><h1>${cad ? "Cadastrar escritório" : "Acesso do despachante"}</h1>
     <p class="muted small">${cad ? "Informe seus dados para criar o acesso." : "Entre com seu e-mail e senha."}</p>
     <form id="f">
@@ -182,7 +185,7 @@ async function entrarNoPortal() {
   if (papeis.includes("despachante")) return (location.hash = "#/despachante/painel");
   // Conta sem perfil de despachante: aqui não há o que ativar (o perfil só é criado pela equipe do VTG).
   // Quem é vendedor é encaminhado ao portal do vendedor, que tem login e sessão próprios.
-  root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG"><div class="caixa"><h1>Esta conta não é de despachante</h1>
+  root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG"><div class="caixa"><h1>Esta conta não é de despachante</h1>
     <p class="muted">Este portal é só para despachantes.${papeis.includes("vendedor") ? " Para entrar como vendedor, use o portal do vendedor." : " Os despachantes são cadastrados pela equipe do VTG."}</p>
     <div style="margin-top:14px;display:grid;gap:8px">${papeis.includes("vendedor") ? '<a class="btn" href="/vendedor/">Ir para o portal do vendedor</a>' : ""}<button class="sec" id="sa">Sair</button></div></div></div>`;
   $("#sa").onclick = sair;
@@ -286,7 +289,7 @@ const ERROS_IDENT = {
 function telaIdentificacao(info) {
   const t = (info && info.termo) || {};
   const r = { nome: "", cpf: "" };
-  const caixa = (corpo) => { root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG"><div class="caixa" style="width:min(560px,100%)">${corpo}</div></div>`; };
+  const caixa = (corpo) => { root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG"><div class="caixa" style="width:min(560px,100%)">${corpo}</div></div>`; };
   const formulario = () => {
     caixa(`<h1>Identificação do responsável</h1>
       <p class="muted">Para o controle e a responsabilidade pelo uso desta conta, informe o <b>nome completo</b> e o <b>CPF</b> da pessoa responsável. Depois de enviados, só o VTG pode corrigir.</p>
@@ -334,7 +337,7 @@ async function despachante(sub, arg) {
   // sem identificação (nome + CPF + termo) o painel não abre; o servidor também recusa receber pacotes e aceitar vínculos
   const { data: ident, error: eIdent } = await sb.rpc("despachante_identificacao");
   if (eIdent) {
-    root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG"><div class="caixa"><h1>Não foi possível continuar</h1><p class="muted">Não conseguimos verificar a identificação da sua conta agora. Tente novamente.</p>
+    root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG"><div class="caixa"><h1>Não foi possível continuar</h1><p class="muted">Não conseguimos verificar a identificação da sua conta agora. Tente novamente.</p>
       <div style="margin-top:14px;display:grid;gap:8px"><button id="tn">Tentar novamente</button><button class="sec" id="sa">Sair</button></div></div></div>`;
     $("#tn").onclick = rotear; $("#sa").onclick = sair; return;
   }
@@ -588,12 +591,12 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 async function abrirLinkDeSenha(codigo) {
   history.replaceState(null, "", location.pathname + "#/");
   const { error } = await sb.auth.verifyOtp({ token_hash: codigo, type: "recovery" });
-  if (error) { root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG"><div class="caixa"><h1>Link inválido</h1><p class="muted">Este link já foi usado ou venceu. Peça um novo ao administrador do VTG.</p></div></div>`; return; }
+  if (error) { root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG"><div class="caixa"><h1>Link inválido</h1><p class="muted">Este link já foi usado ou venceu. Peça um novo ao administrador do VTG.</p></div></div>`; return; }
   novaSenha();
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") novaSenha(); });
 function novaSenha() {
-  root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG"><div class="caixa"><h1>Nova senha</h1><form id="f"><label>Nova senha</label><input name="s" type="password" minlength="8" required autocomplete="new-password"><div style="margin-top:14px"><button type="submit">Salvar senha</button></div><div id="aviso"></div></form></div></div>`;
+  root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG"><div class="caixa"><h1>Nova senha</h1><form id="f"><label>Nova senha</label><input name="s" type="password" minlength="8" required autocomplete="new-password"><div style="margin-top:14px"><button type="submit">Salvar senha</button></div><div id="aviso"></div></form></div></div>`;
   $("#f").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: e.target.s.value }); if (error) return msg($("#aviso"), "Não foi possível alterar a senha."); history.replaceState(null, "", location.pathname + "#/"); rotear(); };
 }
 if (new URLSearchParams(location.search).get("code")) { /* retorno do e-mail: o supabase-js troca o código; depois limpamos a URL */
