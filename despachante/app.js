@@ -37,7 +37,7 @@ const alternarTema = () => { setTema(getTema() === "escuro" ? "claro" : "escuro"
 const ACESSO_ABERTO = false;
 
 // ---------- estado ----------
-let user = null, papeis = [], escritorio = null, identidade = null;
+let user = null, papeis = [], escritorio = null, identidade = null, avisoLogin = "";
 const STATUS = [["recebido", "Recebido", "Documentos recebidos"], ["conferido", "Conferido", "Documentos conferidos"], ["vistoria", "Vistoria", "Vistoria"],
   ["protocolado", "Protocolo", "Protocolado"], ["concluido", "Concluído", "Transferência concluída"]];
 const stRot = (s) => (STATUS.find((x) => x[0] === s) || [0, 0, "Enviado"])[2];
@@ -49,6 +49,7 @@ async function carregarPerfil() {
   if (!ACESSO_ABERTO && session?.user?.is_anonymous) { await sb.auth.signOut(); session = null; }
   user = session?.user || null; papeis = []; escritorio = null;
   if (!user) return null;
+  avisoLogin = ""; // entrou de novo: o aviso de inatividade já cumpriu o papel
   const { data } = await sb.from("papeis").select("papel");
   papeis = (data || []).map((r) => r.papel);
   if (papeis.includes("despachante")) { const { data: e } = await sb.from("escritorios").select("*").maybeSingle(); escritorio = e; }
@@ -124,8 +125,9 @@ function telaLogin(modo = "entrar") {
     </form>
     <div class="linha-links">${cad ? '<button class="linkbtn" id="alt">Já tenho conta</button>' : '<button class="linkbtn" id="esq">Esqueci minha senha</button><button class="linkbtn" id="alt">Cadastrar escritório</button>'}
       <button class="linkbtn" id="tm">Tema claro/escuro</button></div>
-    <p class="muted small" style="margin:14px 0 0">É vendedor? <a href="/vendedor/">Acesse o portal do vendedor</a>.</p></div></div>`;
+    </div></div>`;
   const aviso = $("#aviso");
+  if (avisoLogin) msg(aviso, avisoLogin); // ex.: desconectado por inatividade (some quando alguém entra de novo)
   $("#alt").onclick = () => telaLogin(cad ? "entrar" : "cadastrar");
   $("#tm").onclick = alternarTema;
   if ($("#esq")) $("#esq").onclick = async () => {
@@ -566,6 +568,21 @@ async function rotear() {
   return user ? entrarNoPortal() : telaLogin();
 }
 window.addEventListener("hashchange", rotear);
+
+// ---------- sessão: desconecta após 2 horas sem uso ----------
+// Qualquer toque, tecla ou rolagem renova o prazo. O navegador do celular pausa os temporizadores com a aba em segundo
+// plano, por isso a checagem também roda quando a aba volta a ficar visível.
+const OCIOSO_MS = 2 * 60 * 60 * 1000;
+let ultimoUso = Date.now();
+for (const ev of ["pointerdown", "touchstart", "keydown", "scroll"]) addEventListener(ev, () => { ultimoUso = Date.now(); }, { passive: true, capture: true });
+async function conferirOcioso() {
+  if (!user || Date.now() - ultimoUso <= OCIOSO_MS) return;
+  avisoLogin = "Você foi desconectado por inatividade (2 horas). Entre de novo.";
+  await sair();
+}
+setInterval(conferirOcioso, 30000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") conferirOcioso(); });
+
 // Link de "definir senha" gerado pelo painel de administração (o e-mail padrão do Supabase só chega a quem é da equipe):
 // troca o código de uso único por uma sessão e pede a nova senha. O código sai da barra de endereço antes de qualquer outra coisa.
 async function abrirLinkDeSenha(codigo) {
