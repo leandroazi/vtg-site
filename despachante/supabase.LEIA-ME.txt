@@ -1,0 +1,7 @@
+supabase.js (esta pasta) = @supabase/supabase-js 2.45.4, build UMD (dist/umd/supabase.js), copiado sem alteração de
+https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js
+SHA-256 (hex): 8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7
+SHA-256 (base64, igual ao publicado pelo jsDelivr): hZaWX+kY5lZgChtWjToWj1wNPSKmAIhrtvRKZVXbAec=
+Para atualizar: baixar a nova versão, comparar o hash com o do jsDelivr (data.jsdelivr.com/v1/packages/npm/@supabase/supabase-js@VERSAO?structure=flat),
+atualizar este arquivo e testar o login com segundo fator antes de publicar.
+O site não carrega nenhum script de terceiros em tempo de execução (CSP: script-src 'self').
