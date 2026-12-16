@@ -1100,3 +1100,17 @@ dialog.adm-dialog::backdrop { background: rgba(40, 22, 16, 0.55); }
   .prep th, .prep td { padding: 12px 14px; }
   .prep th:last-child, .prep td:last-child { width: 36%; white-space: normal; }
 }
+
+/* Sobre: bloco "Um cuidado que começa pela escuta", só texto */
+.escuta { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(32px, 6vw, 96px); align-items: start; }
+.escuta__head { position: sticky; top: calc(var(--header-h) + 28px); }
+.escuta__head h2 { margin: 0 0 0.6em; }
+.escuta__head .lead { max-width: 32rem; }
+.escuta__body { max-width: 40rem; padding-top: 0.35em; }
+.escuta__body > p { font-size: 1.06rem; line-height: 1.75; margin: 0 0 1.2em; }
+.escuta__body .quote { margin: 30px 0 34px; border-color: var(--sage); }
+.escuta__body .quote footer { color: var(--ink-soft); }
+@media (max-width: 860px) {
+  .escuta { grid-template-columns: 1fr; gap: 20px; }
+  .escuta__head { position: static; }
+}
