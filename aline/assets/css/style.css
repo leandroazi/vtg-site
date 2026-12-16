@@ -1114,3 +1114,93 @@ dialog.adm-dialog::backdrop { background: rgba(40, 22, 16, 0.55); }
   .escuta { grid-template-columns: 1fr; gap: 20px; }
   .escuta__head { position: static; }
 }
+
+/* =====================================================================
+   Revisão para celular: textos que quebravam no meio, colunas estreitas demais, alvos de toque
+   ===================================================================== */
+.nw { white-space: nowrap; }
+h1, h2, h3 { overflow-wrap: break-word; }
+.hero__copy, .hero__grid > * { min-width: 0; }
+@media (max-width: 900px) { .hero__grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* separadores "·" que ficavam soltos no fim ou no começo da linha */
+.eyebrow--sym .part, .ig__role .part { display: inline; }
+@media (max-width: 560px) {
+  .eyebrow--sym .sep, .ig__role .sep { display: none; }
+  .eyebrow--sym .part, .ig__role .part { display: block; }
+}
+
+/* título: a palavra mais longa ("Gastroenterologista") cabe até em 320 px */
+@media (max-width: 380px) {
+  h1 { font-size: min(2.3rem, calc((100vw - 40px) / 8.6)); }
+  .eyebrow--sym { letter-spacing: 0.1em; font-size: 0.76rem; }
+}
+
+@media (max-width: 600px) {
+  /* cartões com ícone: o ícone fica ao lado do título e o texto usa a largura toda */
+  .pillar { display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 14px; row-gap: 10px; align-items: center; padding: 20px 18px; }
+  .pillar .ibox { width: 48px; height: 48px; margin-top: 0; }
+  .pillar > div { display: contents; }
+  .pillar h3 { margin: 0; }
+  .pillar p { grid-column: 1 / -1; }
+  /* tamanhos mínimos de letra */
+  .prep__when, .date-card__wd, .qstep__n, .cal__dow, .cal abbr { font-size: 0.82rem; }
+  /* pequenos alvos de toque */
+  .crumbs a { display: inline-block; padding: 10px 6px; margin: -10px -6px; }
+  .site-footer ul a { display: inline-flex; align-items: center; min-height: 40px; }
+  .site-footer ul li { margin-block: 0; }
+  .chegar__list a { display: inline-block; padding-block: 8px; margin-block: -8px; }
+}
+@media (max-width: 480px) {
+  .glossary div { grid-template-columns: 1fr; gap: 4px; }
+}
+
+/* escolha de local em duas colunas iguais */
+@media (max-width: 560px) {
+  .units { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .unit { min-width: 0; }
+}
+
+/* etapas do agendamento: o nome da etapa atual não quebra */
+@media (max-width: 640px) {
+  .stepper li { gap: 10px; padding-right: 8px; }
+  .stepper__t { white-space: nowrap; }
+  .stepper li:not(:last-child)::after { width: 12px; margin-left: 0; }
+}
+@media (max-width: 380px) {
+  .stepper li:not(:last-child)::after { display: none; }
+  .stepper { justify-content: space-between; }
+}
+
+/* painel da equipe e área do paciente */
+.demo-banner b { overflow-wrap: anywhere; }
+.app a:not(.btn) { padding-block: 6px; }
+@media (max-width: 640px) {
+  .adm-toolbar > div:first-child { flex: 1 1 100% !important; }
+  .adm-toolbar .btn { flex: 1 1 auto; justify-content: center; }
+  .appt { grid-template-columns: minmax(0, 1fr); }
+  .appt__time { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+  .appt__time small { display: inline; font-size: 0.86rem; }
+  .adm-demo { padding-block: 8px; font-size: 0.88rem; }
+  .adm-demo button { margin-left: 0; }
+  /* lista de pacientes: um cartão por paciente, sem rolagem lateral */
+  .adm-table { min-width: 0; }
+  .adm-table thead { position: absolute; left: -9999px; }
+  .adm-table, .adm-table tbody { display: block; }
+  .adm-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; padding: 14px 4px; border-bottom: 1px solid var(--line); }
+  .adm-table tr:last-child { border-bottom: 0; }
+  .adm-table td { display: block; padding: 0; border: 0; }
+  .adm-table td:first-child { grid-column: 1 / -1; }
+  .adm-table td:not(:first-child)::before { display: block; margin-bottom: 1px; font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sage); }
+  .adm-table td:nth-child(2)::before { content: "WhatsApp"; }
+  .adm-table td:nth-child(3)::before { content: "Idade"; }
+  .adm-table td:nth-child(4)::before { content: "Consultas"; }
+  .adm-table td:nth-child(5)::before { content: "Última realizada"; }
+  .adm-table td:nth-child(2) { white-space: nowrap; }
+}
+
+@media (max-width: 480px) {
+  .demo-banner { gap: 10px; padding: 14px; }
+  .demo-banner svg { width: 18px; height: 18px; }
+  .demo-banner b { font-size: 0.92em; }
+}

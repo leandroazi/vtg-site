@@ -201,7 +201,7 @@
       h("div", { class: "appt__time" }, opts.withDate ? h("small", null, U.fmtShort(a.date)) : null, U.fmtTime(a.time)),
       h("div", { class: "appt__who" },
         h("b", null, h("button", { type: "button", class: "lnk", onclick: function () { openPatient(a.patient_id); } }, p.name), badge(a.status)),
-        h("span", null, unitTxt(a) + (a.first_visit ? " · primeira consulta" : "") + (p.whatsapp ? " · " + U.fmtPhone(p.whatsapp) : "")),
+        h("span", null, unitTxt(a) + (a.first_visit ? " · primeira consulta" : "") + (p.whatsapp ? " · " : ""), p.whatsapp ? h("span", { class: "nw" }, U.fmtPhone(p.whatsapp)) : null),
         a.reason ? h("span", null, "Motivo: " + a.reason) : null,
         a.quiz_summary ? answers(a.quiz_summary) : null,
         h("span", { class: "hint" }, "Protocolo " + a.protocol)),

@@ -95,7 +95,7 @@
       h("p", null, "Aqui você acompanha as suas consultas, acessa exames e laudos e envia os exames que já tem."));
     if (A.mode === "demo") {
       card.appendChild(h("div", { class: "demo-banner", style: "margin:18px 0 0" }, icon("alert-triangle"),
-        h("p", null, h("strong", null, "Modo demonstração."), " Use o e-mail ", h("b", null, "marina.exemplo@exemplo.com"), " e o código ", h("b", null, "123456"), ". Os dados são fictícios.")));
+        h("p", null, h("strong", null, "Modo demonstração."), " Use o ", h("span", { class: "nw" }, "e-mail"), " ", h("b", null, "marina.exemplo@exemplo.com"), " e o código ", h("b", null, "123456"), ". Os dados são fictícios.")));
     }
     var holder = h("div");
     card.appendChild(holder);
@@ -114,7 +114,7 @@
         A.patientRequestCode(v).then(function () { stepCode(v); }).catch(function (x) { err.textContent = U.errMsg(x); err.hidden = false; b.disabled = false; b.textContent = "Enviar código"; });
       } },
         h("div", { class: "form__grid" }, field("E-mail", em, "pt-email")),
-        h("p", { class: "hint" }, "Enviaremos um código para este e-mail. Não precisa de senha."),
+        h("p", { class: "hint" }, "Enviaremos um código para este ", h("span", { class: "nw" }, "e-mail"), ". Não precisa de senha."),
         err, h("div", { class: "book__actions", style: "justify-content:flex-end" }, btn("Enviar código", { type: "submit", cls: "btn--primary" })));
       holder.appendChild(form);
       em.focus();
