@@ -499,6 +499,7 @@ async function paginaChat(vid, P) {
 // ====================== roteador ======================
 async function rotear() {
   const q = new URLSearchParams(location.search);
+  if (q.get("token_hash") && q.get("type") === "recovery") return abrirLinkDeSenha(q.get("token_hash"));
   if (q.get("l")) return pubLaudo(q.get("l").trim().toUpperCase());
   if (q.get("d")) return pubFicha(q.get("d").trim());
   const h = (location.hash || "#/").replace(/^#\/?/, "").split("?")[0].split("/");
@@ -515,6 +516,14 @@ async function rotear() {
   landing();
 }
 window.addEventListener("hashchange", rotear);
+// Link de "definir senha" gerado pelo painel de administração (o e-mail padrão do Supabase só chega a quem é da equipe):
+// troca o código de uso único por uma sessão e pede a nova senha. O código sai da barra de endereço antes de qualquer outra coisa.
+async function abrirLinkDeSenha(codigo) {
+  history.replaceState(null, "", location.pathname + "#/");
+  const { error } = await sb.auth.verifyOtp({ token_hash: codigo, type: "recovery" });
+  if (error) { root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG"><div class="caixa"><h1>Link inválido</h1><p class="muted">Este link já foi usado ou venceu. Peça um novo ao administrador do VTG.</p></div></div>`; return; }
+  novaSenha();
+}
 sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") novaSenha(); });
 function novaSenha() {
   root.innerHTML = `<div class="centro"><img class="logo" src="logo.png" alt="VTG"><div class="caixa"><h1>Nova senha</h1><form id="f"><label>Nova senha</label><input name="s" type="password" minlength="8" required autocomplete="new-password"><div style="margin-top:14px"><button type="submit">Salvar senha</button></div><div id="aviso"></div></form></div></div>`;
