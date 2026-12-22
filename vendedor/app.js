@@ -12,6 +12,14 @@ const KEY = "sb_publishable_dUZj4gs7kospzW1nrtmAIQ_Y-Y3tflh";
 // storageKey própria: entrar aqui não derruba nem troca a sessão do portal do despachante (mesmo domínio, outra pasta)
 const sb = createClient(BASE, KEY, { auth: { flowType: "pkce", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: "vtg-vendedor-auth" } });
 
+// Retorno de link de e-mail. Com "?code=" a biblioteca só avisa "entrou"; quando o pedido foi de senha nova ela guarda
+// essa marca no navegador. Tem de ser lida aqui, antes de a biblioteca trocar o código e apagar a marca.
+const URL_INICIAL = new URLSearchParams(location.search);
+const ERRO_LINK = URL_INICIAL.get("error_code") || new URLSearchParams(location.hash.slice(1)).get("error_code");
+const PEDIU_SENHA_NOVA = URL_INICIAL.has("code") && (() => {
+  try { return String(localStorage.getItem(sb.auth.storageKey + "-code-verifier") || "").includes("/PASSWORD_RECOVERY"); } catch { return false; }
+})();
+
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const root = $("#root");
@@ -68,6 +76,37 @@ async function carregarPerfil(forcar = false) {
 const nomeUsuario = () => (user?.email || "").split("@")[0] || "Usuário";
 function msg(el, texto, tipo = "err") { el.innerHTML = texto ? `<div class="msg ${tipo === "ok" ? "okm" : "err"}">${esc(texto)}</div>` : ""; }
 
+// Mensagens do login: dizem a causa sem revelar se um e-mail tem conta.
+function erroAuth(e, padrao) {
+  const cod = e?.code || "", st = e?.status, txt = String(e?.message || "");
+  if (e?.name === "AuthRetryableFetchError" || /failed to fetch|network/i.test(txt)) return "Sem conexão com o servidor. Confira a internet e tente de novo.";
+  if (cod === "over_email_send_rate_limit") return "Um e-mail foi pedido há pouco. Aguarde um minuto e tente de novo.";
+  if (st === 429 || /rate_limit/.test(cod)) return "Muitas tentativas. Aguarde alguns minutos.";
+  const fixas = {
+    email_address_not_authorized: "O envio de e-mail ainda não está liberado para este endereço. Fale com o suporte do VTG.",
+    email_address_invalid: "Este endereço de e-mail não é aceito. Confira e tente de novo.",
+    invalid_credentials: "E-mail ou senha incorretos.",
+    email_not_confirmed: "Confirme o e-mail antes de entrar. Procure a mensagem também no spam.",
+    user_already_exists: "Este e-mail já tem cadastro. Use Entrar.",
+    email_exists: "Este e-mail já tem cadastro. Use Entrar.",
+    weak_password: "Senha fraca. Use ao menos 8 caracteres, misturando letras e números.",
+    same_password: "A nova senha precisa ser diferente da atual.",
+    user_banned: "Esta conta está bloqueada. Fale com o suporte do VTG.",
+    signup_disabled: "O cadastro está desativado no momento.",
+  };
+  if (fixas[cod]) return fixas[cod];
+  if (/sending .*(e-?mail|mail)/i.test(txt)) return "Não conseguimos enviar o e-mail agora. Tente mais tarde.";
+  return padrao + (cod || st ? ` (código ${cod || st})` : "");
+}
+// trava o "Esqueci minha senha" pelo mesmo minuto que o servidor exige entre dois pedidos
+function travar(btn, seg = 60) {
+  btn.disabled = true;
+  const t = setInterval(() => {
+    if (!btn.isConnected || --seg <= 0) { clearInterval(t); btn.disabled = false; btn.textContent = "Esqueci minha senha"; return; }
+    btn.textContent = `Pedir de novo em ${seg} s`;
+  }, 1000);
+}
+
 // ====================== entrada e login ======================
 function telaLogin(modo = "entrar") {
   const cad = modo === "cadastrar";
@@ -90,8 +129,11 @@ function telaLogin(modo = "entrar") {
   $("#tm").onclick = alternarTema;
   if ($("#esq")) $("#esq").onclick = async () => {
     const email = $("#f").email.value.trim(); if (!email) return msg(aviso, "Digite seu e-mail acima e toque de novo.");
+    const b = $("#esq"); b.disabled = true; msg(aviso, "");
     const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-    msg(aviso, error ? "Não foi possível enviar agora. Tente de novo em instantes." : "Se o e-mail existir, enviamos um link para redefinir a senha.", error ? "err" : "ok");
+    if (error) { msg(aviso, erroAuth(error, "Não foi possível enviar agora. Tente de novo mais tarde.")); if (error.code === "over_email_send_rate_limit") travar(b); else b.disabled = false; return; }
+    msg(aviso, "Se houver conta com este e-mail, enviamos um link para criar uma nova senha. Abra o link neste mesmo navegador e confira também o spam.", "ok");
+    travar(b);
   };
   $("#f").onsubmit = async (ev) => {
     ev.preventDefault(); const f = ev.target; const btn = $("#ok"); btn.disabled = true; msg(aviso, "");
@@ -100,15 +142,14 @@ function telaLogin(modo = "entrar") {
       if (cad) {
         const { data, error } = await sb.auth.signUp({ email, password: senha, options: { data: { papel: "vendedor", nome: f.nome.value.trim() }, emailRedirectTo: location.origin + location.pathname } });
         if (error) throw error;
-        if (!data.session) { msg(aviso, "Enviamos um e-mail de confirmação. Abra o link para ativar a conta e depois entre.", "ok"); btn.disabled = false; return; }
+        if (!data.session) { msg(aviso, "Se este e-mail ainda não tem cadastro, enviamos um link de confirmação (confira também o spam). Se já tem, toque em “Já tenho conta”.", "ok"); btn.disabled = false; return; }
       } else {
         const { error } = await sb.auth.signInWithPassword({ email, password: senha });
         if (error) throw error;
       }
       await entrarNoPortal();
     } catch (e) {
-      const m = String(e?.message || "");
-      msg(aviso, /Invalid login/i.test(m) ? "E-mail ou senha incorretos." : /already registered/i.test(m) ? "Este e-mail já tem cadastro. Use Entrar." : /confirm/i.test(m) ? "Confirme o e-mail antes de entrar." : /rate|limit/i.test(m) ? "Muitas tentativas. Aguarde alguns minutos." : "Não foi possível concluir. Confira os dados e tente de novo.");
+      msg(aviso, erroAuth(e, "Não foi possível concluir. Confira os dados e tente de novo."));
       btn.disabled = false;
     }
   };
@@ -683,14 +724,18 @@ async function rotear() {
   return { inicio: vInicio, estoque: vEstoque, vendas: vVendas, placa: vPlaca, wvtg: vWvtg, despachante: vDespachante, mensagens: vMensagens }[rota]();
 }
 window.addEventListener("hashchange", rotear);
-// Link de "esqueci a senha" (e-mail): o supabase-js troca o código por uma sessão de recuperação; pedimos a nova senha.
+// Link com código de uso único (painel de administração ou modelo de e-mail com token_hash): vale em qualquer aparelho.
+// O código sai da barra de endereço antes de qualquer outra coisa.
+async function abrirLinkDeSenha(codigo) {
+  history.replaceState(null, "", location.pathname + "#/");
+  const { error } = await sb.auth.verifyOtp({ token_hash: codigo, type: "recovery" });
+  if (error) return avisoLink("Link inválido", "Este link já foi usado ou venceu. Peça um novo em “Esqueci minha senha”.");
+  novaSenha();
+}
 sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") novaSenha(); });
 function novaSenha() {
   root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG"><div class="caixa"><h1>Nova senha</h1><form id="f"><label>Nova senha</label><input name="s" type="password" minlength="8" required autocomplete="new-password"><div style="margin-top:14px"><button type="submit">Salvar senha</button></div><div id="aviso"></div></form></div></div>`;
-  $("#f").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: e.target.s.value }); if (error) return msg($("#aviso"), "Não foi possível alterar a senha."); history.replaceState(null, "", location.pathname + "#/"); rotear(); };
-}
-if (new URLSearchParams(location.search).get("code")) { /* retorno do e-mail: o supabase-js troca o código; depois limpamos a URL */
-  setTimeout(() => { if (!document.querySelector(".caixa")) history.replaceState(null, "", location.pathname + (location.hash || "#/")); }, 1500);
+  $("#f").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: e.target.s.value }); if (error) return msg($("#aviso"), erroAuth(error, "Não foi possível alterar a senha.")); history.replaceState(null, "", location.pathname + "#/"); rotear(); };
 }
 
 // ---------- sessão: desconecta após 2 horas sem uso (mesma regra do portal do despachante) ----------
@@ -708,4 +753,25 @@ async function conferirOcioso() {
 setInterval(conferirOcioso, 30000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") conferirOcioso(); });
 
-rotear();
+// ---------- arranque: trata primeiro o que veio de um link de e-mail ----------
+function avisoLink(titulo, texto) {
+  root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG"><div class="caixa"><h1>${esc(titulo)}</h1><p class="muted">${esc(texto)}</p><div style="margin-top:14px"><button id="ir">Continuar</button></div></div></div>`;
+  $("#ir").onclick = () => { history.replaceState(null, "", location.pathname + "#/"); rotear(); };
+}
+async function iniciar() {
+  if (URL_INICIAL.get("token_hash") && URL_INICIAL.get("type") === "recovery") return abrirLinkDeSenha(URL_INICIAL.get("token_hash"));
+  if (ERRO_LINK) {
+    history.replaceState(null, "", location.pathname);
+    return avisoLink("Link inválido", "Este link venceu ou já foi usado. Peça um novo em “Esqueci minha senha”.");
+  }
+  if (URL_INICIAL.has("code")) {
+    root.innerHTML = '<div class="centro"><p class="muted">Entrando…</p></div>';
+    const { data } = await sb.auth.getSession(); // espera a biblioteca trocar o código
+    const falhou = new URLSearchParams(location.search).has("code"); // quando a troca dá certo, ela tira o código do endereço
+    history.replaceState(null, "", location.pathname + (location.hash || "#/"));
+    if (falhou) return avisoLink("Não foi possível usar este link aqui", "Se você estava confirmando o e-mail, o cadastro já deve estar confirmado: é só entrar. Se estava trocando a senha, peça um novo link em “Esqueci minha senha” e abra-o neste mesmo navegador.");
+    if (PEDIU_SENHA_NOVA && data.session) return novaSenha();
+  }
+  return rotear();
+}
+iniciar();
