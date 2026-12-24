@@ -348,6 +348,9 @@ async function carregarPacotes() {
   return !error;
 }
 const abertas = (p) => (p.pendencias || []).filter((x) => x.aberta);
+// respostas do vendedor às pendências (ficam dentro da própria pendência; "resposta_nova" até o despachante abrir o pacote)
+const temRespostaNova = (p) => (p.pendencias || []).some((x) => x.resposta_nova);
+const seloNova = '<span class="pill" style="background:var(--ok);border-color:transparent;color:#fff;white-space:nowrap">resposta nova</span>';
 const titPacote = (p) => [p.ficha?.veiculo?.marca, p.ficha?.veiculo?.modelo].filter(Boolean).join(" ") || "Veículo";
 const mesmoDia = (iso) => iso && new Date(iso).toDateString() === new Date().toDateString();
 
@@ -360,7 +363,7 @@ function cartaoPacote(p) {
   const pend = abertas(p).length;
   return `<div class="pacote"><div class="corpo"><div class="foto">${f && fotoUrl[f] ? `<img src="${esc(fotoUrl[f])}" alt="">` : "Sem foto"}</div>
     <div class="info"><b>${esc(titPacote(p))}</b><div>${esc(v.placa || "")}</div><div class="muted">Vendedor: ${esc(p.ficha?.emissor?.nome || "—")}</div><div class="muted">Comprador: ${esc(c.nome || "—")}</div>
-    <div style="margin-top:6px"><span class="badge-st ${stCor(p.status)}" style="font-size:12px;padding:3px 10px">${stRot(p.status)}</span></div>
+    <div style="margin-top:6px"><span class="badge-st ${stCor(p.status)}" style="font-size:12px;padding:3px 10px">${stRot(p.status)}</span> ${temRespostaNova(p) ? seloNova : ""}</div>
     <div class="muted" style="margin-top:4px">Prazo: ${p.prazo ? dia(p.prazo) : "não definido"}</div><div class="muted">Valor: ${p.valor != null ? `${reais(p.valor)} · ${SIT_VALOR[p.valor_status][1].toLowerCase()}` : "não informado"}</div></div></div>
     <div class="acoes"><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Abrir pacote</a><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Pendências${pend ? " (" + pend + ")" : ""}</a></div></div>`;
 }
@@ -451,6 +454,7 @@ async function despachante(sub, arg) {
     pendAll.sort((a, b) => new Date(b.em) - new Date(a.em));
     P({ ativo: "painel", titulo: "Painel do despachante", sub: "Acompanhe transferências, pacotes e pendências.", corpo: `
       ${pendentesVinc().length ? `<div class="banner" style="border-color:var(--warn)"><span class="ico">${ico("bell", 34)}</span><div class="t"><b>${pendentesVinc().length} solicitação(ões) de vínculo</b><span class="muted">Vendedores pedindo para trabalhar com você.</span></div><a class="btn" href="#/despachante/solicitacoes">Analisar</a></div>` : ""}
+      ${pacotes.filter(temRespostaNova).map((p) => { const x = (p.pendencias || []).find((y) => y.resposta_nova), r = (x.respostas || []).at(-1); return `<div class="banner" style="border-color:var(--ok)"><span class="ico">${ico("bell", 34)}</span><div class="t"><b>Resposta nova · ${esc(titPacote(p))} ${esc(p.ficha?.veiculo?.placa || "")}</b><span class="muted">“${esc(r?.texto || "")}” · sobre: ${esc(x.texto)}</span></div><a class="btn" href="#/despachante/pacote/${p.token}">Ver resposta</a></div>`; }).join("")}
       ${cartaoCodigo()}
       <div class="banner"><span class="ico">${ico("box", 34)}</span><div class="t"><b>Fila de pacotes</b><span class="muted">Pacotes recebidos e documentação pendente.</span></div><a class="btn" href="#/despachante/fila">Ver fila completa</a></div>
       <div class="kpis">
@@ -459,7 +463,7 @@ async function despachante(sub, arg) {
         <div class="kpi"><div class="l">Pendências</div><div class="v">${pendAll.length}</div><div class="s ${urg ? "bad" : ""}">${urg} urgentes</div></div>
         <div class="kpi"><div class="l">Concluídas no mês</div><div class="v">${mes.length}</div><div class="s">${conc.length} no total</div></div></div>
       <div class="cards3">
-        <div class="cartao"><div class="cab"><h2>Pendências recentes</h2><a href="#/despachante/pendencias">Ver todas →</a></div>${pendAll.slice(0, 4).map((x) => `<a class="item" style="color:inherit;text-decoration:none" href="#/despachante/pacote/${x.p.token}"><span class="dot ${x.urgente ? "r" : "a"}"></span><b>${esc(titPacote(x.p))}</b><span class="muted" style="flex:1">${esc(x.texto)}</span><span class="muted small">${dt(x.em, { timeStyle: "short" })}</span></a>`).join("") || '<p class="muted">Nenhuma pendência aberta.</p>'}</div>
+        <div class="cartao"><div class="cab"><h2>Pendências recentes</h2><a href="#/despachante/pendencias">Ver todas →</a></div>${pendAll.slice(0, 4).map((x) => `<a class="item" style="color:inherit;text-decoration:none" href="#/despachante/pacote/${x.p.token}"><span class="dot ${x.urgente ? "r" : "a"}"></span><b>${esc(titPacote(x.p))}</b><span class="muted" style="flex:1">${esc(x.texto)}</span>${x.resposta_nova ? seloNova : ""}<span class="muted small">${dt(x.em, { timeStyle: "short" })}</span></a>`).join("") || '<p class="muted">Nenhuma pendência aberta.</p>'}</div>
         <div class="cartao"><div class="cab"><h2>Nova cobrança</h2><a href="#/despachante/cobrancas">Ver cobranças →</a></div><p class="muted">Envie o valor do serviço e taxas para o ok do vendedor. ${pacotes.filter((p) => p.valor_status === "aguardando").length} aguardando resposta.</p><button class="sec" id="nc">Nova cobrança</button></div>
         <div class="cartao"><div class="cab"><h2>Checklist</h2></div><p class="muted">Conferir documentos e etapas da transferência.</p><button class="sec" id="ck">Abrir checklist</button></div></div>
       <div class="cartao"><div class="cab"><h2>Pacotes em andamento <span class="pill">${emAnd.length} processos</span></h2><a href="#/despachante/andamento">Ver todos →</a></div>
@@ -481,7 +485,7 @@ async function despachante(sub, arg) {
   }
   if (sub === "pendencias") {
     pendAll.sort((a, b) => new Date(b.em) - new Date(a.em));
-    P({ ativo: "pendencias", titulo: "Pendências", sub: `${pendAll.length} em aberto`, corpo: `<div class="cartao">${pendAll.map((x) => `<a class="item" style="color:inherit;text-decoration:none" href="#/despachante/pacote/${x.p.token}"><span class="dot ${x.urgente ? "r" : "a"}"></span><b>${esc(titPacote(x.p))}</b><span class="muted">${esc(x.p.ficha?.veiculo?.placa || "")}</span><span style="flex:1">${esc(x.texto)}</span><span class="muted small">${dt(x.em)}</span></a>`).join("") || '<p class="muted">Nenhuma pendência aberta.</p>'}</div>` });
+    P({ ativo: "pendencias", titulo: "Pendências", sub: `${pendAll.length} em aberto`, corpo: `<div class="cartao">${pendAll.map((x) => `<a class="item" style="color:inherit;text-decoration:none" href="#/despachante/pacote/${x.p.token}"><span class="dot ${x.urgente ? "r" : "a"}"></span><b>${esc(titPacote(x.p))}</b><span class="muted">${esc(x.p.ficha?.veiculo?.placa || "")}</span><span style="flex:1">${esc(x.texto)}${(x.respostas || []).length ? `<br><span class="muted small">Vendedor: ${esc(x.respostas.at(-1).texto)}</span>` : ""}</span>${x.resposta_nova ? seloNova : ""}<span class="muted small">${dt(x.em)}</span></a>`).join("") || '<p class="muted">Nenhuma pendência aberta.</p>'}</div>` });
     return;
   }
   if (sub === "solicitacoes") return paginaSolicitacoes(P);
@@ -529,7 +533,7 @@ async function paginaPacote(token, P) {
       ${p.valor != null ? `<div class="item"><span class="dot ${SIT_VALOR[p.valor_status][0]}"></span><b style="font-size:20px">${reais(p.valor)}</b><span class="muted" style="flex:1">${esc(p.valor_descricao || "")}</span><span class="small">${SIT_VALOR[p.valor_status][1]}${p.valor_resposta_em ? " em " + dt(p.valor_resposta_em) : ""}</span></div>` : '<p class="muted" style="margin:0">Informe o valor para o vendedor aprovar. O processo só avança depois do ok.</p>'}
       ${p.status === "concluido" ? "" : camposValor(p.valor != null ? "Enviar novo valor" : "Enviar para o ok")}</div>
     <div class="cartao" style="margin-bottom:14px"><div class="cab"><h2>Pendências (${abertas(p).length} em aberto)</h2></div>
-      ${pend.map((x) => `<div class="item"><span class="dot ${x.aberta ? (x.urgente ? "r" : "a") : "g"}"></span><span style="flex:1;${x.aberta ? "" : "text-decoration:line-through;opacity:.6"}">${esc(x.texto)}</span><span class="muted small">${dt(x.em)}</span>${x.aberta ? `<button class="ok sm" data-res="${esc(x.id)}">Resolver</button>` : ""}</div>`).join("") || '<p class="muted">Nenhuma pendência.</p>'}
+      ${pend.map((x) => `<div class="item"><span class="dot ${x.aberta ? (x.urgente ? "r" : "a") : "g"}"></span><span style="flex:1;${x.aberta ? "" : "text-decoration:line-through;opacity:.6"}">${esc(x.texto)}</span>${x.resposta_nova ? seloNova : ""}<span class="muted small">${dt(x.em)}</span>${x.aberta ? `<button class="ok sm" data-res="${esc(x.id)}">Resolver</button>` : ""}</div>${(x.respostas || []).map((r) => `<div style="margin:0 0 8px 19px;padding:8px 12px;background:var(--card2);border-radius:10px;font-size:14px;overflow-wrap:anywhere"><b>Vendedor:</b> ${esc(r.texto)} <span class="muted small">${dt(r.em)}</span></div>`).join("")}`).join("") || '<p class="muted">Nenhuma pendência.</p>'}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><input id="pt" style="flex:1;min-width:200px" maxlength="300" placeholder="Nova pendência (ex.: comprador sem comprovante de endereço)"><label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="pu" style="width:auto"> urgente</label><button id="pa">Adicionar</button></div></div>
     <div class="cartao" style="margin-bottom:14px"><div class="cab"><h2>Documentos do despachante</h2></div>
       <p class="muted small" style="margin-top:0">Anexe aqui o que o vendedor precisa receber, como o CRLV novo. Ele baixa pelo app do VTG.</p>
@@ -570,6 +574,7 @@ async function paginaPacote(token, P) {
   };
   document.querySelectorAll("[data-rdoc]").forEach((b) => (b.onclick = () => rec("remover_documento_pacote", { p_id: b.dataset.rdoc })));
   document.querySelectorAll("[data-res]").forEach((b) => (b.onclick = () => rec("resolver_pendencia", { p_id: b.dataset.res })));
+  if (temRespostaNova(p)) sb.rpc("marcar_respostas_vistas", { p_token: token }).then(() => {}, () => {});   // já está na tela: deixa de ser nova
   $("#pr").onclick = () => window.print();
   $("#cp").onclick = async (e) => { try { await navigator.clipboard.writeText(fichaTexto(f)); e.target.textContent = "Copiado!"; } catch { e.target.textContent = "Não foi possível copiar"; } };
 }
