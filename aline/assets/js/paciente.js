@@ -10,7 +10,7 @@
 
   var WA = "https://wa.me/5571984046000";
   var MAPS = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("Rua Arthur de Azevedo Machado, 1459, Edifício ITC, STIEP, Salvador-BA, 41770-790");
-  var STATUS = { solicitada: "Aguardando confirmação", confirmada: "Confirmada", realizada: "Realizada", cancelada: "Cancelada", faltou: "Não compareceu" };
+  var STATUS = { solicitada: "Aguardando confirmação", confirmada: "Confirmada", aguardando: "Confirmada", atendimento: "Em atendimento", realizada: "Realizada", cancelada: "Cancelada", faltou: "Não compareceu" };
   var MODS = { presencial: "Presencial, em Salvador", online: "Online, por vídeo" };
   var KINDS = ["Exame", "Laudo", "Receita", "Outro"];
   var IDLE_MS = 15 * 60 * 1000;

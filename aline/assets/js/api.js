@@ -145,6 +145,9 @@
     slot_unavailable: "Esse horário acabou de ser reservado. Escolha outro, por favor.",
     rate_limited: "Recebemos pedidos demais deste contato em pouco tempo. Tente de novo mais tarde ou chame no WhatsApp.",
     unauthorized: "Você não tem permissão para esta ação.",
+    not_responsible: "Este prontuário é restrito ao médico responsável pelo paciente.",
+    attendance_open: "Você já tem um atendimento em andamento. Encerre-o antes de iniciar outro.",
+    bad_login: "CRM, nome ou senha incorretos.",
     invalid_credentials: "E-mail ou senha incorretos.",
     not_staff: "Este usuário não tem acesso à área da equipe.",
     file_too_large: "Arquivo grande demais.",
@@ -230,14 +233,19 @@
         ["Paulo Henrique Matos", "1968-01-30", "71900000004", "paulo.exemplo@exemplo.com", "Camaçari"],
         ["Juliana Prado Santana", "1999-09-09", "71900000005", "juliana.exemplo@exemplo.com", "Salvador"],
         ["Roberto Nascimento", "1981-05-18", "71900000006", "roberto.exemplo@exemplo.com", "São Paulo"],
-        ["Camila Teixeira Borges", "1990-12-25", "71900000007", "camila.exemplo@exemplo.com", "Salvador"]
+        ["Camila Teixeira Borges", "1990-12-25", "71900000007", "camila.exemplo@exemplo.com", "Salvador"],
+        ["Lucas Andrade Freitas", "1985-06-02", "71900000008", "lucas.exemplo@exemplo.com", "Salvador"],
+        ["Beatriz Moura Campos", "1996-02-17", "71900000009", "beatriz.exemplo@exemplo.com", "Salvador"],
+        ["Antônio Carvalho Neto", "1959-10-11", "71900000010", "antonio.exemplo@exemplo.com", "Simões Filho"],
+        ["Helena Vasconcelos", "1978-08-29", "71900000011", "helena.exemplo@exemplo.com", "Salvador"],
+        ["Igor Ribeiro Santos", "2001-04-06", "71900000012", "igor.exemplo@exemplo.com", "Salvador"]
       ].map(function (p, i) {
-        return { id: uid(), name: p[0], birth_date: p[1], whatsapp: p[2], email: p[3], cpf: "", city: p[4], admin_notes: "", portal_enabled: i < 2, created_at: new Date(Date.now() - 86400000 * 40).toISOString(), consent_at: new Date(Date.now() - 86400000 * 40).toISOString() };
+        return { id: uid(), name: p[0], birth_date: p[1], whatsapp: p[2], email: p[3], cpf: "", city: p[4], admin_notes: "", portal_enabled: i < 2, doctor_id: i >= 9 ? "dr-tiago" : "dr-aline", payer: i % 3 === 2 ? "convenio" : "particular", insurance: i % 3 === 2 ? "Plano de saúde (exemplo)" : "", created_at: new Date(Date.now() - 86400000 * 40).toISOString(), consent_at: new Date(Date.now() - 86400000 * 40).toISOString() };
       });
       var P = function (i) { return pats[i].id; };
       var ap = [];
       function add(i, date, time, mod, status, reason, quiz) {
-        ap.push({ id: uid(), protocol: protocol(), patient_id: P(i), date: date, time: time, modality: mod, unit: mod === "online" ? "online" : "salvador", status: status, reason: reason || "", quiz_summary: quiz || "", first_visit: true, created_at: new Date(Date.now() - 86400000 * 3).toISOString() });
+        ap.push({ id: uid(), protocol: protocol(), patient_id: P(i), date: date, time: time, modality: mod, unit: mod === "online" ? "online" : "salvador", status: status, doctor_id: "dr-aline", duration: 45, room_id: mod === "online" ? "" : "sala-1", reason: reason || "", quiz_summary: quiz || "", first_visit: true, created_at: new Date(Date.now() - 86400000 * 3).toISOString() });
       }
       add(0, past[2], "08:30", "presencial", "realizada", "Inchaço e gases depois das refeições, há mais de um ano.");
       add(1, past[1], "10:30", "online", "realizada", "Azia frequente e dor no estômago.");
@@ -247,6 +255,52 @@
       add(4, fut[1], "08:30", "presencial", "solicitada", "Barriga inchada e intolerância à lactose?", "Mapa de sintomas: queixa principal: barriga inchada e gases; de 1 a 6 meses; piora com algumas refeições; atrapalha às vezes; nunca fez exames; sinais de alerta: nenhum.");
       add(5, fut[2], "10:30", "online", "solicitada", "Quero acompanhamento de doença celíaca.");
       add(6, fut[3], "08:30", "presencial", "solicitada", "Refluxo e queimação há 3 meses.", "Mapa de sintomas: queixa principal: azia e dor no estômago; de 1 a 6 meses; piora com algumas refeições; atrapalha às vezes; nunca fez exames; sinais de alerta: nenhum.");
+
+      /* histórico fictício das últimas 10 semanas e fila de hoje: alimentam os gráficos e o cronômetro da Área médica */
+      var seedN = 20261224;
+      function rnd() { seedN = (seedN * 1664525 + 1013904223) % 4294967296; return seedN / 4294967296; }
+      function pickOf(arr) { return arr[Math.floor(rnd() * arr.length)]; }
+      var TIMES = ["08:30", "09:30", "10:30", "11:30", "14:00", "15:00", "16:00"];
+      var REASONS = ["Retorno para avaliar a resposta ao tratamento.", "Inchaço e gases depois das refeições.", "Azia frequente.", "Intestino preso há meses.", "Acompanhamento de intolerância alimentar.", "Resultado de exames.", "Dor abdominal que se repete."];
+      function atBahia(dateISO, hhmm, plusMin) { var q = hhmm.split(":"); return new Date(Date.UTC(+dateISO.slice(0, 4), +dateISO.slice(5, 7) - 1, +dateISO.slice(8, 10), +q[0] + 3, +q[1] + (plusMin || 0))); }
+      function mk(doc, pat, date, time, status, opts) {
+        opts = opts || {};
+        var rec = { id: uid(), protocol: protocol(), patient_id: pat.id, date: date, time: time, modality: "presencial", unit: "salvador", status: status, doctor_id: doc, duration: doc === "dr-aline" ? 45 : 30, room_id: doc === "dr-aline" ? "sala-1" : "sala-2", reason: pickOf(REASONS), quiz_summary: "", first_visit: rnd() < 0.3, created_at: new Date(Date.now() - 86400000 * 6).toISOString() };
+        if (opts.wait != null) rec.checked_in_at = atBahia(date, time, -opts.wait).toISOString();
+        if (opts.start != null) rec.started_at = atBahia(date, time, opts.start).toISOString();
+        if (opts.dur != null) rec.ended_at = new Date(Date.parse(rec.started_at) + opts.dur * 60000).toISOString();
+        ap.push(rec); return rec;
+      }
+      ap.forEach(function (a) {
+        if (a.status === "realizada" && !a.started_at) { a.checked_in_at = atBahia(a.date, a.time, -8).toISOString(); a.started_at = atBahia(a.date, a.time, 3).toISOString(); a.ended_at = new Date(Date.parse(a.started_at) + 41 * 60000).toISOString(); }
+      });
+      for (var back = 1; back <= 70; back++) {
+        var dd = addDays(today, -back), wd = weekday(dd);
+        if (wd === 0 || wd === 6) continue;
+        [["dr-aline", 4], ["dr-tiago", 2]].forEach(function (cfg) {
+          var n = Math.round(cfg[1] * (0.6 + rnd() * 0.9)), used = {}, mine = pats.filter(function (p) { return p.doctor_id === cfg[0]; });
+          for (var k = 0; k < n; k++) {
+            var tm = pickOf(TIMES); if (used[tm]) continue; used[tm] = 1;
+            var r = rnd(), st = r < 0.82 ? "realizada" : (r < 0.92 ? "faltou" : "cancelada");
+            if (st === "realizada") mk(cfg[0], pickOf(mine), dd, tm, st, { wait: 4 + Math.round(rnd() * 12), start: Math.round(rnd() * 8), dur: Math.max(12, Math.round((cfg[0] === "dr-aline" ? 42 : 26) + (rnd() - 0.5) * 24)) });
+            else mk(cfg[0], pickOf(mine), dd, tm, st);
+          }
+        });
+      }
+      var wdT = weekday(today);
+      if (wdT >= 1 && wdT <= 5) {
+        var nowMin = new Date().getUTCHours() * 60 + new Date().getUTCMinutes() - 180;   // horário de Salvador (UTC-3)
+        mk("dr-aline", pats[0], today, "08:30", "realizada", { wait: 6, start: 2, dur: 38 });
+        var w1 = mk("dr-aline", pats[2], today, "09:30", "aguardando"); w1.checked_in_at = new Date(Date.now() - 14 * 60000).toISOString();
+        mk("dr-aline", pats[4], today, "11:00", "confirmada");
+        mk("dr-aline", pats[7], today, "14:00", "confirmada");
+        mk("dr-aline", pats[8], today, "15:30", "solicitada");
+        var w2 = mk("dr-tiago", pats[9], today, "09:00", "atendimento"); w2.checked_in_at = new Date(Date.now() - 31 * 60000).toISOString(); w2.started_at = new Date(Date.now() - 17 * 60000).toISOString();
+        mk("dr-tiago", pats[10], today, "10:00", "confirmada");
+      }
+      var reports = [
+        { id: uid(), patient_id: P(0), kind: "Relatório médico", title: "Relatório de acompanhamento (exemplo)", body: "Paciente em acompanhamento por distensão abdominal e flatulência pós-prandial. Realizado teste respiratório, com orientações e plano de seguimento definidos em consulta.\n(Texto fictício de demonstração.)", author_name: "Dra. Aline Souza", author_crm: "CRM 24197 BA", created_at: new Date(Date.now() - 86400000 * 5).toISOString() }
+      ];
       var notes = [
         { id: uid(), patient_id: P(0), body: "Queixa de distensão abdominal pós-prandial e flatulência. Hábito intestinal irregular. Solicitado teste respiratório. (Anotação fictícia de demonstração.)", author_name: "Dra. Aline Souza", created_at: new Date(Date.now() - 86400000 * 12).toISOString() },
         { id: uid(), patient_id: P(1), body: "Azia diária, melhora parcial com medicação. Orientações dietéticas e reavaliação. (Anotação fictícia de demonstração.)", author_name: "Dra. Aline Souza", created_at: new Date(Date.now() - 86400000 * 9).toISOString() }
@@ -264,14 +318,14 @@
         doc(0, "Hemograma e ferritina (exemplo)", "Exame", "hemograma-exemplo.txt", sangue, false, 2)
       ];
       return {
-        v: 4, settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), blocked: [], patients: pats, appointments: ap, notes: notes, documents: docs,
+        v: 5, settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), blocked: [], patients: pats, appointments: ap, notes: notes, reports: reports, documents: docs,
         audit: [{ id: uid(), at: new Date().toISOString(), actor_name: "Sistema", action: "demonstração iniciada", entity: "sistema", entity_id: "", detail: "Dados fictícios carregados." }]
       };
     }
     function load() {
       if (db) return db;
       try { var s = store.get(KEY); if (s) db = JSON.parse(s); } catch (e) { db = null; }
-      if (!db || db.v !== 4) { db = seed(); persist(); }
+      if (!db || db.v !== 5) { db = seed(); persist(); }
       return db;
     }
     function persist() { store.set(KEY, JSON.stringify(db)); }
@@ -292,15 +346,28 @@
     function pubSchedule() {
       var d = load(), taken = {};
       d.appointments.forEach(function (a) {
-        if (a.status === "solicitada" || a.status === "confirmada") (taken[a.date] = taken[a.date] || []).push(a.time);
+        if (LIVE.indexOf(a.status) > -1 && (a.doctor_id || "dr-aline") === "dr-aline") (taken[a.date] = taken[a.date] || []).push(a.time);
       });
       return { slots: d.settings.slots, horizon_days: d.settings.horizon_days, min_notice_days: d.settings.min_notice_days, blocked: d.blocked.map(function (b) { return b.date; }), taken: taken };
     }
     function patientOf(a) { var p = load().patients.filter(function (x) { return x.id === a.patient_id; })[0]; return p ? { id: p.id, name: p.name, whatsapp: p.whatsapp, email: p.email } : null; }
     function withPatient(a) { var c = JSON.parse(JSON.stringify(a)); c.patient = patientOf(a); return c; }
-    function slotFree(date, time, exceptId) {
-      return !load().appointments.some(function (a) { return a.id !== exceptId && a.date === date && a.time === time && (a.status === "solicitada" || a.status === "confirmada"); });
+    var LIVE = ["solicitada", "confirmada", "aguardando", "atendimento"];
+    function slotFree(date, time, exceptId, doctorId) {
+      var doc = doctorId || "dr-aline";
+      return !load().appointments.some(function (a) { return a.id !== exceptId && a.date === date && a.time === time && LIVE.indexOf(a.status) > -1 && (a.doctor_id || "dr-aline") === doc; });
     }
+    function isDocU(u) { return !!u && (u.role === "medico" || u.role === "medica"); }
+    function docIdOf(u) { return u.doctor_id || "dr-aline"; }
+    function ownsPatient(u, p) { return !isDocU(u) || (p.doctor_id || "dr-aline") === docIdOf(u); }
+    function patientById(id) { return load().patients.filter(function (x) { return x.id === id; })[0]; }
+    function needResponsible(pid) {
+      var u = need(); if (!isDocU(u)) throw fail("unauthorized");
+      var p = patientById(pid); if (!p) throw fail("not_found");
+      if (!ownsPatient(u, p)) throw fail("not_responsible");
+      return u;
+    }
+    function who(u) { return String(u.name || "").replace(" (demonstração)", ""); }
     var ok = function (v) { return Promise.resolve(v); };
     var bad = function (e) { return Promise.reject(e); };
     function guard(fn) { try { return ok(fn()); } catch (e) { return bad(e); } }
@@ -318,10 +385,10 @@
           var recent = d.appointments.filter(function (a) { return pat && a.patient_id === pat.id && (Date.now() - Date.parse(a.created_at)) < 86400000; }).length;
           if (recent >= 3) throw fail("rate_limited");
           if (!pat) {
-            pat = { id: uid(), name: p.name.trim(), birth_date: p.birth_date, whatsapp: ph, email: p.email.trim(), cpf: "", city: "", admin_notes: "", created_at: new Date().toISOString(), consent_at: new Date().toISOString() };
+            pat = { id: uid(), name: p.name.trim(), birth_date: p.birth_date, whatsapp: ph, email: p.email.trim(), cpf: "", city: "", admin_notes: "", doctor_id: "dr-aline", payer: "particular", insurance: "", created_at: new Date().toISOString(), consent_at: new Date().toISOString() };
             d.patients.push(pat);
           }
-          var a = { id: uid(), protocol: protocol(), patient_id: pat.id, date: p.date, time: p.time, modality: unitOf(p.unit).modality, unit: p.unit, status: "solicitada", reason: (p.reason || "").slice(0, 1000), quiz_summary: (p.quiz_summary || "").slice(0, 3000), first_visit: p.first_visit !== false, created_at: new Date().toISOString() };
+          var a = { id: uid(), protocol: protocol(), patient_id: pat.id, date: p.date, time: p.time, modality: unitOf(p.unit).modality, unit: p.unit, status: "solicitada", doctor_id: "dr-aline", duration: 45, room_id: p.unit === "salvador" ? "sala-1" : "", reason: (p.reason || "").slice(0, 1000), quiz_summary: (p.quiz_summary || "").slice(0, 3000), first_visit: p.first_visit !== false, created_at: new Date().toISOString() };
           d.appointments.push(a);
           log("pedido de consulta", "consulta", a.id, a.protocol);
           persist();
@@ -330,31 +397,45 @@
       },
       /* equipe */
       session: function () { return ok(me()); },
-      signIn: function (email, pass, role) {
+      signIn: function (email, pass, role, prof) {
         return guard(function () {
           load();
-          var u = role === "secretaria" ? { name: "Secretaria (demonstração)", role: "secretaria", email: "secretaria@demo" } : { name: "Dra. Aline Souza (demonstração)", role: "medica", email: "medica@demo" };
+          var u = prof ? { id: prof.id, name: prof.name, role: prof.role, email: prof.email || "", doctor_id: prof.doctor_id || null, crm: prof.crm || "", admin: !!prof.admin }
+            : (role === "secretaria" ? { name: "Secretaria (demonstração)", role: "secretaria", email: "secretaria@demo" } : { name: "Dra. Aline Souza (demonstração)", role: "medica", email: "medica@demo" });
           store.set(SKEY, JSON.stringify(u)); log("entrou no sistema", "sessão", "", u.role); persist(); return u;
         });
       },
       signOut: function () { store.del(SKEY); return ok(true); },
       listAppointments: function (f) {
         return guard(function () {
-          need(); f = f || {};
+          var u = need(); f = f || {};
           return load().appointments.filter(function (a) {
-            return (!f.from || a.date >= f.from) && (!f.to || a.date <= f.to) && (!f.status || a.status === f.status) && (!f.patient_id || a.patient_id === f.patient_id);
+            var dd = a.doctor_id || "dr-aline";
+            return (!f.from || a.date >= f.from) && (!f.to || a.date <= f.to) && (!f.status || a.status === f.status) && (!f.patient_id || a.patient_id === f.patient_id)
+              && (!f.doctor_id || dd === f.doctor_id) && (!isDocU(u) || dd === docIdOf(u));
           }).sort(function (a, b) { return (a.date + a.time).localeCompare(b.date + b.time); }).map(withPatient);
         });
       },
       updateAppointment: function (id, patch) {
         return guard(function () {
-          need(); var a = load().appointments.filter(function (x) { return x.id === id; })[0]; if (!a) throw fail("not_found");
-          if (patch.date || patch.time) {
-            var nd = patch.date || a.date, nt = patch.time || a.time;
-            if (!slotFree(nd, nt, id)) throw fail("slot_unavailable");
+          var u = need(), a = load().appointments.filter(function (x) { return x.id === id; })[0]; if (!a) throw fail("not_found");
+          var cur = a.doctor_id || "dr-aline";
+          if (isDocU(u) && cur !== docIdOf(u)) throw fail("unauthorized");
+          var doc = patch.doctor_id || cur;
+          if (patch.date || patch.time || patch.doctor_id) {
+            if (!slotFree(patch.date || a.date, patch.time || a.time, id, doc)) throw fail("slot_unavailable");
           }
-          if (patch.status && (patch.status === "solicitada" || patch.status === "confirmada") && !slotFree(a.date, a.time, id)) throw fail("slot_unavailable");
-          ["status", "date", "time", "unit", "reason"].forEach(function (k) { if (patch[k] != null) a[k] = patch[k]; });
+          if (patch.status && LIVE.indexOf(patch.status) > -1 && LIVE.indexOf(a.status) < 0 && !slotFree(a.date, a.time, id, doc)) throw fail("slot_unavailable");
+          var now = new Date().toISOString();
+          if (patch.status === "atendimento") {
+            if (!isDocU(u)) throw fail("unauthorized");
+            if (load().appointments.some(function (x) { return x.id !== id && x.status === "atendimento" && (x.doctor_id || "dr-aline") === cur; })) throw fail("attendance_open");
+            if (!a.checked_in_at) a.checked_in_at = now;
+            a.started_at = now; a.ended_at = null;
+          }
+          if (patch.status === "aguardando" && !a.checked_in_at) a.checked_in_at = now;
+          if (patch.status === "realizada" && a.started_at && !a.ended_at) { if (!isDocU(u)) throw fail("unauthorized"); a.ended_at = now; }
+          ["status", "date", "time", "unit", "reason", "doctor_id", "room_id", "duration"].forEach(function (k) { if (patch[k] != null) a[k] = patch[k]; });
           if (patch.unit && unitOf(patch.unit)) a.modality = unitOf(patch.unit).modality;
           log("consulta atualizada", "consulta", id, (patch.status ? "status: " + patch.status : "dados alterados"));
           persist(); return withPatient(a);
@@ -362,16 +443,18 @@
       },
       createAppointment: function (p) {
         return guard(function () {
-          need();
-          if (!slotFree(p.date, p.time)) throw fail("slot_unavailable");
-          var a = { id: uid(), protocol: protocol(), patient_id: p.patient_id, date: p.date, time: p.time, modality: (unitOf(p.unit) || unitOf("salvador")).modality, unit: unitOf(p.unit) ? p.unit : "salvador", status: p.status || "confirmada", reason: p.reason || "", quiz_summary: "", first_visit: false, created_at: new Date().toISOString() };
+          var u = need(), pat = patientById(p.patient_id); if (!pat) throw fail("not_found");
+          var doc = p.doctor_id || (isDocU(u) ? docIdOf(u) : (pat.doctor_id || "dr-aline"));
+          if (isDocU(u) && (doc !== docIdOf(u) || !ownsPatient(u, pat))) throw fail("unauthorized");
+          if (!slotFree(p.date, p.time, null, doc)) throw fail("slot_unavailable");
+          var a = { id: uid(), protocol: protocol(), patient_id: p.patient_id, date: p.date, time: p.time, modality: (unitOf(p.unit) || unitOf("salvador")).modality, unit: unitOf(p.unit) ? p.unit : "salvador", status: p.status || "confirmada", doctor_id: doc, room_id: p.room_id || "", duration: p.duration || 45, reason: p.reason || "", quiz_summary: "", first_visit: p.first_visit != null ? !!p.first_visit : false, created_at: new Date().toISOString() };
           load().appointments.push(a); log("consulta criada pela equipe", "consulta", a.id, a.protocol); persist(); return withPatient(a);
         });
       },
       listPatients: function (q) {
         return guard(function () {
-          need(); var d = load(), s = String(q || "").toLowerCase().trim(), n = normPhone(q);
-          return d.patients.filter(function (p) { return !s || p.name.toLowerCase().indexOf(s) > -1 || (n && normPhone(p.whatsapp).indexOf(n) > -1) || (p.email || "").toLowerCase().indexOf(s) > -1; })
+          var u = need(), d = load(), s = String(q || "").toLowerCase().trim(), n = normPhone(q);
+          return d.patients.filter(function (p) { return ownsPatient(u, p) && (!s || p.name.toLowerCase().indexOf(s) > -1 || (n && normPhone(p.whatsapp).indexOf(n) > -1) || (p.email || "").toLowerCase().indexOf(s) > -1); })
             .map(function (p) {
               var mine = d.appointments.filter(function (a) { return a.patient_id === p.id; }).sort(function (a, b) { return b.date.localeCompare(a.date); });
               var c = JSON.parse(JSON.stringify(p)); c.appointments_count = mine.length;
@@ -380,33 +463,58 @@
             }).sort(function (a, b) { return a.name.localeCompare(b.name, "pt-BR"); });
         });
       },
-      getPatient: function (id) { return guard(function () { need(); var p = load().patients.filter(function (x) { return x.id === id; })[0]; if (!p) throw fail("not_found"); log("abriu a ficha", "paciente", id, ""); persist(); return JSON.parse(JSON.stringify(p)); }); },
+      getPatient: function (id) {
+        return guard(function () {
+          var u = need(), p = patientById(id); if (!p) throw fail("not_found");
+          if (!ownsPatient(u, p)) throw fail("not_responsible");
+          log("abriu a ficha", "paciente", id, ""); persist(); return JSON.parse(JSON.stringify(p));
+        });
+      },
       savePatient: function (p) {
         return guard(function () {
-          need(); var d = load(), x;
-          if (p.id) { x = d.patients.filter(function (y) { return y.id === p.id; })[0]; if (!x) throw fail("not_found"); }
-          else { x = { id: uid(), created_at: new Date().toISOString(), consent_at: null }; d.patients.push(x); }
-          ["name", "birth_date", "whatsapp", "email", "cpf", "city", "admin_notes"].forEach(function (k) { if (p[k] != null) x[k] = p[k]; });
+          var u = need(), d = load(), x;
+          if (p.id) { x = patientById(p.id); if (!x) throw fail("not_found"); if (!ownsPatient(u, x)) throw fail("not_responsible"); }
+          else { x = { id: uid(), created_at: new Date().toISOString(), consent_at: null, doctor_id: isDocU(u) ? docIdOf(u) : "dr-aline", payer: "particular", insurance: "" }; d.patients.push(x); }
+          ["name", "birth_date", "whatsapp", "email", "cpf", "city", "admin_notes", "doctor_id", "payer", "insurance"].forEach(function (k) { if (p[k] != null) x[k] = p[k]; });
           x.whatsapp = normPhone(x.whatsapp);
           log(p.id ? "ficha atualizada" : "paciente cadastrado", "paciente", x.id, ""); persist(); return JSON.parse(JSON.stringify(x));
         });
       },
-      listNotes: function (pid) { return guard(function () { need("medica"); return load().notes.filter(function (n) { return n.patient_id === pid; }).sort(function (a, b) { return b.created_at.localeCompare(a.created_at); }); }); },
+      listNotes: function (pid) {
+        return guard(function () {
+          needResponsible(pid); log("abriu o prontuário", "paciente", pid, ""); persist();
+          return load().notes.filter(function (n) { return n.patient_id === pid; }).sort(function (a, b) { return b.created_at.localeCompare(a.created_at); });
+        });
+      },
       addNote: function (pid, body) {
         return guard(function () {
-          var u = need("medica"); if (!body || !body.trim()) throw fail("invalid_note");
-          var n = { id: uid(), patient_id: pid, body: body.trim(), author_name: u.name.replace(" (demonstração)", ""), created_at: new Date().toISOString() };
+          var u = needResponsible(pid); if (!body || !body.trim()) throw fail("invalid_note");
+          var n = { id: uid(), patient_id: pid, body: body.trim(), author_name: who(u), created_at: new Date().toISOString() };
           load().notes.push(n); log("anotação clínica adicionada", "paciente", pid, ""); persist(); return n;
         });
       },
-      listDocuments: function (pid) { return guard(function () { need(); return load().documents.filter(function (x) { return x.patient_id === pid; }).map(function (x) { var c = Object.assign({}, x); delete c.data; return c; }).sort(function (a, b) { return b.created_at.localeCompare(a.created_at); }); }); },
+      listReports: function (pid) {
+        return guard(function () {
+          needResponsible(pid);
+          return (load().reports || []).filter(function (n) { return n.patient_id === pid; }).sort(function (a, b) { return b.created_at.localeCompare(a.created_at); });
+        });
+      },
+      addReport: function (pid, r) {
+        return guard(function () {
+          var u = needResponsible(pid); if (!r || !r.body || !r.body.trim() || !r.title || !r.title.trim()) throw fail("invalid_note");
+          var d = load(); d.reports = d.reports || [];
+          var x = { id: uid(), patient_id: pid, kind: r.kind || "Relatório médico", title: r.title.trim().slice(0, 120), body: r.body.trim(), author_name: who(u), author_crm: u.crm || "", created_at: new Date().toISOString() };
+          d.reports.push(x); log("documento médico emitido", "paciente", pid, x.kind); persist(); return x;
+        });
+      },
+      listDocuments: function (pid) { return guard(function () { var u = need(), pt = patientById(pid); if (pt && !ownsPatient(u, pt)) throw fail("not_responsible"); return load().documents.filter(function (x) { return x.patient_id === pid; }).map(function (x) { var c = Object.assign({}, x); delete c.data; return c; }).sort(function (a, b) { return b.created_at.localeCompare(a.created_at); }); }); },
       uploadDocument: function (pid, file, meta) {
         return new Promise(function (resolve, reject) {
-          try { need(); } catch (e) { return reject(e); }
+          try { var u0 = need(), pt0 = patientById(pid); if (pt0 && !ownsPatient(u0, pt0)) throw fail("not_responsible"); } catch (e) { return reject(e); }
           if (file.size > 600 * 1024) return reject(fail("file_too_large"));
           var r = new FileReader();
           r.onload = function () {
-            var u = me(), x = { id: uid(), patient_id: pid, title: meta.title || file.name, kind: meta.kind || "Laudo", file_name: file.name, mime: file.type || "application/octet-stream", size: file.size, origin: "equipe", visible_to_patient: !!meta.visible && u.role === "medica", created_at: new Date().toISOString(), created_by: u.name.replace(" (demonstração)", ""), data: r.result };
+            var u = me(), x = { id: uid(), patient_id: pid, title: meta.title || file.name, kind: meta.kind || "Laudo", file_name: file.name, mime: file.type || "application/octet-stream", size: file.size, origin: "equipe", visible_to_patient: !!meta.visible && isDocU(u), created_at: new Date().toISOString(), created_by: who(u), data: r.result };
             load().documents.push(x); log("documento anexado", "paciente", pid, x.kind); persist(); var c = Object.assign({}, x); delete c.data; resolve(c);
           };
           r.onerror = function () { reject(fail("network")); };
@@ -415,7 +523,8 @@
       },
       getDocumentView: function (doc) {
         return guard(function () {
-          need(); var x = load().documents.filter(function (y) { return y.id === doc.id; })[0]; if (!x) throw fail("not_found");
+          var u1 = need(), x = load().documents.filter(function (y) { return y.id === doc.id; })[0]; if (!x) throw fail("not_found");
+          var pt1 = patientById(x.patient_id); if (pt1 && !ownsPatient(u1, pt1)) throw fail("not_responsible");
           log("abriu documento", "paciente", x.patient_id, x.kind); persist();
           var text = null;
           if (/^text\//.test(x.mime)) {
@@ -427,10 +536,10 @@
           return { url: x.data, mime: x.mime, text: text, name: x.file_name };
         });
       },
-      deleteDocument: function (doc) { return guard(function () { need("medica"); var d = load(); d.documents = d.documents.filter(function (x) { return x.id !== doc.id; }); log("documento removido", "paciente", doc.patient_id, doc.kind); persist(); return true; }); },
+      deleteDocument: function (doc) { return guard(function () { needResponsible(doc.patient_id); var d = load(); d.documents = d.documents.filter(function (x) { return x.id !== doc.id; }); log("documento removido", "paciente", doc.patient_id, doc.kind); persist(); return true; }); },
       setDocumentVisibility: function (doc, visible) {
         return guard(function () {
-          need("medica"); var x = load().documents.filter(function (y) { return y.id === doc.id; })[0]; if (!x) throw fail("not_found");
+          var xd = load().documents.filter(function (y) { return y.id === doc.id; })[0]; if (!xd) throw fail("not_found"); needResponsible(xd.patient_id); var x = xd;
           x.visible_to_patient = !!visible; log(visible ? "documento liberado ao paciente" : "documento ocultado do paciente", "documento", x.id, ""); persist(); return true;
         });
       },
@@ -495,7 +604,7 @@
       saveSettings: function (s) { return guard(function () { need(); load().settings = { slots: s.slots, horizon_days: s.horizon_days, min_notice_days: s.min_notice_days }; log("agenda configurada", "configurações", "", ""); persist(); return true; }); },
       addBlocked: function (date, reason) { return guard(function () { need(); var d = load(); if (!d.blocked.some(function (b) { return b.date === date; })) d.blocked.push({ date: date, reason: reason || "" }); log("data bloqueada", "configurações", date, reason || ""); persist(); return true; }); },
       removeBlocked: function (date) { return guard(function () { need(); var d = load(); d.blocked = d.blocked.filter(function (b) { return b.date !== date; }); log("data liberada", "configurações", date, ""); persist(); return true; }); },
-      listAudit: function () { return guard(function () { need("medica"); return load().audit.slice(0, 120); }); },
+      listAudit: function () { return guard(function () { var u = need(); if (!u.admin) throw fail("unauthorized"); return load().audit.slice(0, 200); }); },
       resetDemo: function () { db = null; store.del(KEY); load(); return ok(true); }
     };
   }

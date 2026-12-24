@@ -1,0 +1,238 @@
+/* Área médica · dados do consultório (modo demonstração).
+   Guarda usuários, salas, reservas, parceiros e o fluxo de caixa no armazenamento do navegador.
+   Consultas, pacientes, prontuário e laudos continuam em api.js (AlineAPI).
+   ATENÇÃO: em demonstração as senhas ficam no navegador. A versão real usa autenticação e permissões no servidor. */
+(function () {
+  "use strict";
+  var A = window.AlineAPI, U = A.util, store = U.store, KEY = "aline_med_v1", V = 2;
+  var db = null;
+
+  function uid() { return "m" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+  function mins(t) { var p = String(t || "0:0").split(":"); return (+p[0]) * 60 + (+p[1]); }
+  function hhmm(m) { return (m < 600 ? "0" : "") + Math.floor(m / 60) + ":" + (m % 60 < 10 ? "0" : "") + (m % 60); }
+  function clone(x) { return JSON.parse(JSON.stringify(x)); }
+  function fail(code, msg) { var e = new Error(msg || code); e.code = code; e.pt = msg || code; return e; }
+  function norm(s) { return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim(); }
+  function overlap(a0, a1, b0, b1) { return a0 < b1 && b0 < a1; }
+
+  /* ---------------- sementes ---------------- */
+  function seed() {
+    var t = U.todayISO(), mon = U.addDays(t, -((U.weekday(t) + 6) % 7)), bk = [], partners, rooms;
+    rooms = [
+      { id: "sala-1", name: "Consultório 1", unit: "salvador", kind: "Consultório", note: "Uso principal da Dra. Aline", active: true },
+      { id: "sala-2", name: "Consultório 2", unit: "salvador", kind: "Consultório", note: "Pode ser cedido a outros profissionais", active: true },
+      { id: "sala-ex", name: "Sala de exames", unit: "salvador", kind: "Exames", note: "Teste respiratório e procedimentos", active: true }
+    ];
+    partners = [
+      { id: "par-1", name: "Dra. Camila Prado (exemplo)", specialty: "Nutrição", registry: "CRN 0000", phone: "", email: "", rate: 180, active: true },
+      { id: "par-2", name: "Dr. Rafael Menezes (exemplo)", specialty: "Psicologia", registry: "CRP 0000", phone: "", email: "", rate: 150, active: true }
+    ];
+    /* reservas de salas: duas semanas para trás e quatro para frente, repetindo toda semana */
+    [["par-1", 1, "13:00", "18:00", "Atendimentos de nutrição"], ["par-2", 3, "08:00", "12:00", "Atendimentos de psicologia"]].forEach(function (c) {
+      var p = partners.filter(function (x) { return x.id === c[0]; })[0];
+      for (var w = -3; w <= 4; w++) {
+        var d = U.addDays(mon, w * 7 + (c[1] - 1));
+        bk.push({ id: uid(), room_id: "sala-2", date: d, start: c[2], end: c[3], kind: "profissional", who_kind: "parceiro", who_id: p.id, who_name: p.name, purpose: c[4], price: p.rate, fin_id: "", status: "reservada", series: c[0] });
+      }
+    });
+    bk.push({ id: uid(), room_id: "sala-1", date: U.addDays(mon, 4), start: "13:00", end: "18:00", kind: "bloqueio", who_kind: "", who_id: "", who_name: "Manutenção", purpose: "Revisão do ar-condicionado", price: 0, fin_id: "", status: "reservada", series: "" });
+    return {
+      v: V, fin_seeded: false, fin: [], visits: 0,
+      users: [
+        { id: "u-aline", name: "Dra. Aline Souza", role: "medico", doctor_id: "dr-aline", crm: "24197 BA", crm_n: "24197", admin: true, active: true, password: "demo2026", title: "Médica titular" },
+        { id: "u-tiago", name: "Dr. Tiago Barreto", role: "medico", doctor_id: "dr-tiago", crm: "11111 BA", crm_n: "11111", admin: false, active: true, password: "demo2026", title: "Médico parceiro (exemplo)" },
+        { id: "u-mariana", name: "Mariana Lopes", role: "secretaria", doctor_id: "", crm: "", crm_n: "", admin: false, active: true, password: "demo2026", title: "Secretária (exemplo)" }
+      ],
+      rooms: rooms, partners: partners, bookings: bk
+    };
+  }
+  function save() { try { store.set(KEY, JSON.stringify(db)); } catch (e) { } }
+  function load() {
+    if (db) return db;
+    try { var raw = store.get(KEY); db = raw ? JSON.parse(raw) : null; } catch (e) { db = null; }
+    if (!db || db.v !== V) { db = seed(); save(); }
+    return db;
+  }
+
+  /* ---------------- acesso ---------------- */
+  var tries = {};
+  function login(mode, ident, pass) {
+    var d = load(), key = mode + ":" + norm(ident) + String(ident).replace(/\D/g, ""), now = Date.now(), t = tries[key] || { n: 0, until: 0 };
+    if (t.until > now) throw fail("locked", "Muitas tentativas. Aguarde " + Math.ceil((t.until - now) / 1000) + " segundos e tente de novo.");
+    var user = null;
+    if (mode === "medico") {
+      var digits = String(ident || "").replace(/\D/g, "");
+      if (digits) user = d.users.filter(function (u) { return u.role === "medico" && u.active && u.crm_n === digits; })[0];
+    } else {
+      var parts = norm(ident).split(" ").filter(Boolean);
+      if (parts.length >= 2) {
+        user = d.users.filter(function (u) {
+          if (u.role !== "secretaria" || !u.active) return false;
+          var n = norm(u.name).split(" ").filter(Boolean);
+          return n[0] === parts[0] && n[n.length - 1] === parts[parts.length - 1];
+        })[0];
+      }
+    }
+    if (!user || user.password !== String(pass || "")) {
+      t.n++; if (t.n >= 5) { t.until = now + 30000; t.n = 0; } tries[key] = t;
+      throw fail("bad_login", mode === "medico" ? "CRM ou senha incorretos." : "Nome ou senha incorretos. Use primeiro e último nome.");
+    }
+    tries[key] = { n: 0, until: 0 };
+    return { id: user.id, name: user.name, role: user.role, doctor_id: user.doctor_id || null, crm: user.crm ? "CRM " + user.crm : "", admin: !!user.admin, title: user.title || "" };
+  }
+  function users() { return clone(load().users).map(function (u) { delete u.password; return u; }); }
+  function saveUser(u, actor) {
+    if (!actor || !actor.admin) throw fail("unauthorized", "Somente a médica titular gerencia acessos.");
+    var d = load(), x;
+    if (!u.name || String(u.name).trim().split(/\s+/).length < 2) throw fail("invalid", "Informe nome e sobrenome.");
+    if (u.role === "medico" && !String(u.crm || "").replace(/\D/g, "")) throw fail("invalid", "Informe o CRM do médico.");
+    if (u.id) { x = d.users.filter(function (y) { return y.id === u.id; })[0]; if (!x) throw fail("not_found"); }
+    else {
+      if (!u.password || u.password.length < 6) throw fail("invalid", "A senha inicial precisa ter ao menos 6 caracteres.");
+      x = { id: "u-" + uid(), admin: false, active: true, password: "" }; d.users.push(x);
+      if (u.role === "medico") x.doctor_id = "dr-" + uid();
+    }
+    ["name", "role", "title", "active"].forEach(function (k) { if (u[k] != null) x[k] = u[k]; });
+    if (x.role === "medico") { x.crm = String(u.crm || x.crm || "").trim(); x.crm_n = x.crm.replace(/\D/g, ""); x.doctor_id = x.doctor_id || ("dr-" + uid()); } else { x.crm = ""; x.crm_n = ""; x.doctor_id = ""; }
+    if (u.password) { if (u.password.length < 6) throw fail("invalid", "A senha precisa ter ao menos 6 caracteres."); x.password = u.password; }
+    var dupe = d.users.some(function (y) { return y.id !== x.id && ((x.role === "medico" && y.role === "medico" && y.crm_n === x.crm_n) || (x.role === "secretaria" && y.role === "secretaria" && norm(y.name) === norm(x.name))); });
+    if (dupe) { if (!u.id) d.users.pop(); throw fail("invalid", "Já existe um acesso com esse " + (x.role === "medico" ? "CRM" : "nome") + "."); }
+    save(); return true;
+  }
+  function doctors() { return load().users.filter(function (u) { return u.role === "medico" && u.active; }).map(function (u) { return { id: u.doctor_id, name: u.name, crm: u.crm, user_id: u.id }; }); }
+  function doctorName(id) { var d = doctors().filter(function (x) { return x.id === id; })[0]; return d ? d.name : "—"; }
+
+  /* ---------------- salas, reservas, parceiros ---------------- */
+  function rooms(all) { return clone(load().rooms).filter(function (r) { return all || r.active; }); }
+  function saveRoom(r, actor) {
+    if (!actor || !actor.admin) throw fail("unauthorized", "Somente a médica titular altera as salas.");
+    if (!r.name || !r.name.trim()) throw fail("invalid", "Dê um nome à sala.");
+    var d = load(), x = r.id ? d.rooms.filter(function (y) { return y.id === r.id; })[0] : null;
+    if (!x) { x = { id: "sala-" + uid(), active: true }; d.rooms.push(x); }
+    ["name", "unit", "kind", "note", "active"].forEach(function (k) { if (r[k] != null) x[k] = r[k]; });
+    save(); return clone(x);
+  }
+  function partners(all) { return clone(load().partners).filter(function (p) { return all || p.active; }); }
+  function savePartner(p) {
+    if (!p.name || !p.name.trim()) throw fail("invalid", "Informe o nome do profissional.");
+    var d = load(), x = p.id ? d.partners.filter(function (y) { return y.id === p.id; })[0] : null;
+    if (!x) { x = { id: "par-" + uid(), active: true }; d.partners.push(x); }
+    ["name", "specialty", "registry", "phone", "email", "active"].forEach(function (k) { if (p[k] != null) x[k] = p[k]; });
+    if (p.rate != null) x.rate = Math.max(0, Number(p.rate) || 0);
+    save(); return clone(x);
+  }
+
+  /* consultas que ocupam salas: lê a base de demonstração de api.js (na versão real, vira uma consulta no servidor) */
+  function apptsOn(from, to) {
+    try {
+      var raw = store.get("aline_demo_v3"), dd = raw ? JSON.parse(raw) : null;
+      if (dd && dd.appointments) return dd.appointments.filter(function (a) { return a.date >= from && a.date <= to && a.room_id && ["solicitada", "confirmada", "aguardando", "atendimento", "realizada"].indexOf(a.status) > -1; });
+    } catch (e) { }
+    return [];
+  }
+  function conflicts(roomId, date, s, e, exceptId) {
+    var out = [], s0 = mins(s), e0 = mins(e);
+    load().bookings.forEach(function (b) {
+      if (b.status === "cancelada" || b.id === exceptId || b.room_id !== roomId || b.date !== date) return;
+      if (overlap(s0, e0, mins(b.start), mins(b.end))) out.push({ kind: b.kind === "bloqueio" ? "bloqueio" : "reserva", label: (b.kind === "bloqueio" ? "Bloqueio · " : "") + b.who_name + " · " + b.start + "–" + b.end });
+    });
+    apptsOn(date, date).forEach(function (a) {
+      if (a.room_id !== roomId) return;
+      if (overlap(s0, e0, mins(a.time), mins(a.time) + (a.duration || 45))) out.push({ kind: "consulta", label: "Consulta às " + a.time });
+    });
+    return out;
+  }
+  function bookingsBetween(from, to, roomId) {
+    return clone(load().bookings).filter(function (b) { return b.status !== "cancelada" && b.date >= from && b.date <= to && (!roomId || b.room_id === roomId); })
+      .sort(function (a, b) { return (a.date + a.start).localeCompare(b.date + b.start); });
+  }
+  /* cria uma ou várias reservas (repetição semanal). Datas com conflito são puladas e devolvidas */
+  function addBookings(b, weeks, actor, launch) {
+    var d = load();
+    if (!b.room_id || !b.date || !b.start || !b.end) throw fail("invalid", "Preencha sala, data e horário.");
+    if (mins(b.end) <= mins(b.start)) throw fail("invalid", "O horário final precisa ser depois do inicial.");
+    if (actor.role === "medico" && !actor.admin && !(b.who_kind === "medico" && b.who_id === actor.doctor_id)) throw fail("unauthorized", "Você pode reservar salas apenas em seu nome.");
+    var n = Math.min(Math.max(+weeks || 1, 1), 26), created = [], skipped = [], series = n > 1 ? uid() : "";
+    for (var i = 0; i < n; i++) {
+      var date = U.addDays(b.date, i * 7), c = conflicts(b.room_id, date, b.start, b.end);
+      if (c.length) { skipped.push({ date: date, why: c[0].label }); continue; }
+      var x = { id: uid(), room_id: b.room_id, date: date, start: b.start, end: b.end, kind: b.kind || "profissional", who_kind: b.who_kind || "", who_id: b.who_id || "", who_name: b.who_name || "", purpose: b.purpose || "", price: Math.max(0, Number(b.price) || 0), fin_id: "", status: "reservada", series: series };
+      d.bookings.push(x); created.push(x);
+      if (launch && x.price > 0 && x.kind !== "bloqueio") {
+        var f = { id: uid(), date: date, type: "receita", category: "Locação de sala", description: "Sala · " + x.who_name + " · " + x.start + "–" + x.end, amount: x.price, method: "", status: "previsto", ref: x.id, created_by: actor.name };
+        d.fin.push(f); x.fin_id = f.id;
+      }
+    }
+    save(); return { created: created, skipped: skipped };
+  }
+  function cancelBooking(id, actor, series) {
+    var d = load(), x = d.bookings.filter(function (y) { return y.id === id; })[0]; if (!x) throw fail("not_found");
+    if (actor.role === "medico" && !actor.admin && x.who_id !== actor.doctor_id) throw fail("unauthorized", "Você pode cancelar apenas as suas reservas.");
+    d.bookings.forEach(function (b) {
+      if (b.id === id || (series && x.series && b.series === x.series && b.date >= x.date)) {
+        b.status = "cancelada";
+        if (b.fin_id) { d.fin = d.fin.filter(function (f) { return !(f.id === b.fin_id && f.status === "previsto"); }); }
+      }
+    });
+    save(); return true;
+  }
+
+  /* ---------------- fluxo de caixa ---------------- */
+  var CAT_IN = ["Consulta", "Exame", "Convênio", "Locação de sala", "Outras receitas"];
+  var CAT_OUT = ["Aluguel e condomínio", "Pessoal", "Material e insumos", "Impostos e taxas", "Marketing", "Software e telefonia", "Equipamentos", "Outras despesas"];
+  var METHODS = ["Pix", "Cartão", "Dinheiro", "Transferência", "Convênio"];
+  function ensureFinance() {
+    var d = load(); if (d.fin_seeded) return Promise.resolve();
+    var t = U.todayISO(), from = U.addDays(t, -75);
+    return Promise.all([A.listAppointments({ from: from, to: t }), A.listPatients("")]).then(function (r) {
+      var pay = {}; r[1].forEach(function (p) { pay[p.id] = p.payer; });
+      var seedN = 777, rnd = function () { seedN = (seedN * 1664525 + 1013904223) % 4294967296; return seedN / 4294967296; };
+      var meth = ["Pix", "Cartão", "Cartão", "Pix", "Dinheiro"];
+      r[0].forEach(function (a) {
+        if (a.status !== "realizada" || (a.doctor_id || "dr-aline") !== "dr-aline" || a.date > t) return;
+        var conv = pay[a.patient_id] === "convenio";
+        d.fin.push({ id: uid(), date: a.date, type: "receita", category: conv ? "Convênio" : "Consulta", description: (conv ? "Consulta (convênio) · " : "Consulta · ") + ((a.patient && a.patient.name) || "paciente"), amount: conv ? 280 : 450, method: conv ? "Convênio" : meth[Math.floor(rnd() * meth.length)], status: (conv && a.date > U.addDays(t, -20)) ? "previsto" : "pago", ref: a.id, created_by: "Demonstração" });
+        if (!conv && rnd() < 0.22) d.fin.push({ id: uid(), date: a.date, type: "receita", category: "Exame", description: "Teste respiratório · " + ((a.patient && a.patient.name) || "paciente"), amount: 380, method: "Pix", status: "pago", ref: a.id, created_by: "Demonstração" });
+      });
+      d.bookings.forEach(function (b) {
+        if (b.status !== "cancelada" && b.price > 0 && b.date <= t && b.date >= from) {
+          var f = { id: uid(), date: b.date, type: "receita", category: "Locação de sala", description: "Sala · " + b.who_name + " · " + b.start + "–" + b.end, amount: b.price, method: "Pix", status: "pago", ref: b.id, created_by: "Demonstração" };
+          d.fin.push(f); b.fin_id = f.id;
+        }
+      });
+      for (var m = 0; m <= 2; m++) {
+        var base = U.parseISO(t); base.setUTCDate(1); base.setUTCMonth(base.getUTCMonth() - m);
+        var y = base.getUTCFullYear(), mo = base.getUTCMonth() + 1, ds = function (day) { return y + "-" + (mo < 10 ? "0" : "") + mo + "-" + (day < 10 ? "0" : "") + day; };
+        [["Aluguel e condomínio", "Aluguel da sala e condomínio", 4200, 5, "Transferência"], ["Pessoal", "Secretária (salário e encargos)", 3100, 5, "Transferência"], ["Impostos e taxas", "Impostos do mês", 1250, 20, "Transferência"], ["Marketing", "Anúncios e redes sociais", 600, 10, "Cartão"], ["Software e telefonia", "Sistemas, internet e telefone", 360, 12, "Cartão"], ["Material e insumos", "Material de consumo", 540 + Math.round(rnd() * 160), 15, "Cartão"], ["Material e insumos", "Insumos do teste respiratório", 420, 8 + Math.round(rnd() * 6), "Pix"]].forEach(function (e) {
+          if (ds(e[3]) <= t) d.fin.push({ id: uid(), date: ds(e[3]), type: "despesa", category: e[0], description: e[1], amount: e[2], method: e[4], status: "pago", ref: "", created_by: "Demonstração" });
+        });
+      }
+      d.fin_seeded = true; save();
+    });
+  }
+  function finBetween(from, to) { return clone(load().fin).filter(function (f) { return f.date >= from && f.date <= to; }).sort(function (a, b) { return b.date.localeCompare(a.date); }); }
+  function saveFin(f, actor) {
+    if (!actor || actor.role === "medico" && !actor.admin) throw fail("unauthorized", "Sem permissão para o caixa.");
+    var amt = Math.round((Number(String(f.amount).replace(",", ".")) || 0) * 100) / 100;
+    if (!(amt > 0)) throw fail("invalid", "Informe um valor maior que zero.");
+    if (!f.date) throw fail("invalid", "Informe a data.");
+    if (!f.description || !f.description.trim()) throw fail("invalid", "Descreva o lançamento.");
+    var d = load(), x = f.id ? d.fin.filter(function (y) { return y.id === f.id; })[0] : null;
+    if (!x) { x = { id: uid(), ref: f.ref || "", created_by: actor.name }; d.fin.push(x); }
+    x.date = f.date; x.type = f.type; x.category = f.category; x.description = f.description.trim().slice(0, 140); x.amount = amt; x.method = f.method || ""; x.status = f.status || "pago";
+    save(); return clone(x);
+  }
+  function delFin(id, actor) {
+    if (!actor || actor.role === "medico" && !actor.admin) throw fail("unauthorized", "Sem permissão para o caixa.");
+    var d = load(); d.fin = d.fin.filter(function (f) { return f.id !== id; }); d.bookings.forEach(function (b) { if (b.fin_id === id) b.fin_id = ""; }); save(); return true;
+  }
+  function reset() { db = null; store.del(KEY); load(); }
+
+  window.MedDB = {
+    load: load, login: login, users: users, saveUser: saveUser, doctors: doctors, doctorName: doctorName,
+    rooms: rooms, saveRoom: saveRoom, partners: partners, savePartner: savePartner,
+    conflicts: conflicts, bookingsBetween: bookingsBetween, addBookings: addBookings, cancelBooking: cancelBooking, apptsOn: apptsOn,
+    CAT_IN: CAT_IN, CAT_OUT: CAT_OUT, METHODS: METHODS, ensureFinance: ensureFinance, finBetween: finBetween, saveFin: saveFin, delFin: delFin,
+    mins: mins, hhmm: hhmm, reset: reset, norm: norm
+  };
+})();
