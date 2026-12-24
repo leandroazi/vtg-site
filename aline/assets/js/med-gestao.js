@@ -114,6 +114,8 @@
         b.appendChild(h("div", { class: "m-modal__actions" }, btn("Cancelar", { onclick: close }), btn("Reservar", { cls: "m-btn--primary", icon: "check", onclick: function () {
           var parts = who1.value.split(":"), k = parts[0], id = parts[1], nm = k === "medico" ? D.doctorName(id) : (k === "parceiro" ? (D.partners(true).filter(function (x) { return x.id === id; })[0] || {}).name : (k === "externo" ? ext.value.trim() : "Bloqueio"));
           if (k === "externo" && !nm) { Med.toast("Informe o nome do profissional.", "err"); return; }
+          if (!date.value) { Med.toast("Informe a data, como 24/12/2026.", "err"); return; }
+          if (!s.value || !e.value) { Med.toast("Informe o horário de início e o de término, como 13:00.", "err"); return; }
           try {
             var res = D.addBookings({ room_id: room.value, date: date.value, start: s.value, end: e.value, kind: k === "bloqueio" ? "bloqueio" : "profissional", who_kind: k === "bloqueio" ? "" : k, who_id: id || "", who_name: k === "bloqueio" ? (purpose.value.trim() || "Bloqueio") : nm, purpose: purpose.value.trim(), price: priceF.hidden ? 0 : price.value }, weeks.value, Med.user, !launchL.hidden && launch.checked);
             if (!res.created.length) { Med.toast("Nenhuma reserva criada: " + (res.skipped[0] ? res.skipped[0].why : "conflito de horário") + ".", "err"); return; }

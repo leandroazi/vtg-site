@@ -100,7 +100,7 @@
     var id = "f" + Math.random().toString(36).slice(2, 8); if (control.setAttribute && !control.id) control.id = id;
     return h("div", { class: "m-field " + (cls || "") }, h("label", { for: control.id || id }, label), control, hint ? h("small", null, hint) : null);
   }
-  function input(o) { o = o || {}; if (o.type === "date" && Med.dateField) return Med.dateField(o); var el = h("input", { type: o.type || "text", name: o.name, value: o.value, placeholder: o.placeholder, required: o.required, autocomplete: o.autocomplete || "off", min: o.min, max: o.max, step: o.step, maxlength: o.maxlength, inputmode: o.inputmode, class: o.cls }); if (o.value != null) el.value = o.value; return el; }
+  function input(o) { o = o || {}; if (o.type === "date" && Med.dateField) return Med.dateField(o); if (o.type === "time" && Med.timeField) return Med.timeField(o); var el = h("input", { type: o.type || "text", name: o.name, value: o.value, placeholder: o.placeholder, required: o.required, autocomplete: o.autocomplete || "off", min: o.min, max: o.max, step: o.step, maxlength: o.maxlength, inputmode: o.inputmode, class: o.cls }); if (o.value != null) el.value = o.value; return el; }
   function select(options, value, o) {
     o = o || {};
     var el = h("select", { name: o.name, class: o.cls }, options.map(function (x) { var v = Array.isArray(x) ? x[0] : x, l = Array.isArray(x) ? x[1] : x; return h("option", { value: v }, l); }));

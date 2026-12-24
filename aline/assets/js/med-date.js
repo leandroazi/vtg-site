@@ -1,7 +1,8 @@
-/* Campo de data próprio (Área médica e formulário de agendamento do site).
-   Digita-se dd/mm/aaaa (a barra entra sozinha) ou escolhe-se no calendário. Substitui o seletor nativo do
-   navegador, que varia entre Chrome, Safari e Firefox. O campo devolve .value em AAAA-MM-DD, como o nativo,
-   e dispara "change" quando uma data válida é escolhida ou digitada por inteiro. */
+/* Campos de data e de horário próprios (Área médica e formulário de agendamento do site).
+   Data: digita-se dd/mm/aaaa (a barra entra sozinha) ou escolhe-se no calendário.
+   Horário: digita-se hh:mm (os dois pontos entram sozinhos) ou escolhe-se a hora e depois os minutos.
+   Substituem os seletores nativos do navegador, que variam entre Chrome, Safari e Firefox. A data devolve .value em
+   AAAA-MM-DD e o horário em HH:MM, como os nativos, e disparam "change" quando o valor válido muda. */
 (function () {
   "use strict";
   var Med = window.Med = window.Med || {}, U = Med.U || (window.AlineAPI && window.AlineAPI.util);
@@ -13,7 +14,7 @@
     for (var i = 2; i < arguments.length; i++) add(el, arguments[i]);
     return el;
   };
-  var PATHS = { "calendar-event": '<path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M16 3v4M8 3v4M4 11h16M8 15h2v2H8z"/>', "chevron-left": '<path d="M15 6l-6 6l6 6"/>', "chevron-right": '<path d="M9 6l6 6l-6 6"/>' };
+  var PATHS = { "calendar-event": '<path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M16 3v4M8 3v4M4 11h16M8 15h2v2H8z"/>', "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>', "chevron-left": '<path d="M15 6l-6 6l6 6"/>', "chevron-right": '<path d="M9 6l6 6l-6 6"/>' };
   var icon = Med.icon || function (name) {
     var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round");
@@ -60,7 +61,7 @@
         if (had) fire();
       } else {
         val = ""; setErr("");
-        if (!m && had) fire();
+        if (had) fire();
       }
       if (cur && cur.inst === inst) render();
     });
@@ -96,6 +97,12 @@
     var p = /^(\d{4})-(\d{2})/.exec(base);
     var s = cur = { inst: inst, view: (!v && inst.birth) ? "years" : "days", y: +p[1], m: +p[2] - 1, page: 0, focus: "", pop: h("div", { class: "m-dp", role: "dialog", "aria-label": "Escolher data" }), timer: 0 };
     s.page = s.y - (s.y % 12);
+    mount(s, inst);
+    render();
+    if (focusDay) focusSel();
+  }
+  /* liga o seletor (data ou horário) à página: fecha ao clicar fora, Esc, rolagem e troca de tela */
+  function mount(s, inst) {
     document.body.appendChild(s.pop);
     inst.btn.setAttribute("aria-expanded", "true"); inst.inp.setAttribute("aria-expanded", "true");
     s.onDown = function (e) { if (!s.pop.contains(e.target) && !inst.el.contains(e.target)) closePicker(false); };
@@ -112,8 +119,6 @@
     document.addEventListener("mousedown", s.onDown, true); window.addEventListener("keydown", s.onKey, true);
     window.addEventListener("resize", s.onMove); window.addEventListener("scroll", s.onMove, true); window.addEventListener("hashchange", s.onHash);
     s.timer = setInterval(function () { if (!document.body.contains(inst.el)) closePicker(false); }, 400);
-    render();
-    if (focusDay) focusSel();
   }
   function closePicker(refocus) {
     var s = cur; if (!s) return; cur = null;
@@ -126,7 +131,7 @@
   function place() {
     var s = cur; if (!s) return;
     if (!document.body.contains(s.inst.el)) { closePicker(false); return; }
-    var r = s.inst.box.getBoundingClientRect(), pw = Math.min(304, window.innerWidth - 16); s.pop.style.width = pw + "px";
+    var r = s.inst.box.getBoundingClientRect(), pw = Math.min(s.w || 304, window.innerWidth - 16); s.pop.style.width = pw + "px";
     var ph = s.pop.offsetHeight, left = Math.max(8, Math.min(r.left, window.innerWidth - pw - 8)), top = r.bottom + 6;
     if (top + ph > window.innerHeight - 8) { var up = r.top - ph - 6; top = up >= 8 ? up : Math.max(8, window.innerHeight - ph - 8); }
     s.pop.style.left = left + "px"; s.pop.style.top = top + "px";
@@ -144,6 +149,7 @@
   }
   function render() {
     var s = cur; if (!s) return;
+    if (s.kind === "time") { renderTime(); return; }
     var inst = s.inst, pop = s.pop, today = U.todayISO(), val = inst.val(), min = inst.min(), max = inst.max(), title, onPrev, onNext, prevDis, nextDis, onTitle = null, body;
     var minY = min ? +min.slice(0, 4) : 0, maxY = max ? +max.slice(0, 4) : 9999;
     pop.innerHTML = "";
@@ -205,5 +211,117 @@
     place();
   }
 
+  /* ---------------- campo de horário ---------------- */
+  function okTime(hh, mm) { return hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59; }
+  function parseHM(t) { var m = /^(\d{2}):(\d{2})$/.exec(t); return m && okTime(+m[1], +m[2]) ? t : ""; }
+  /* 8 vira 08; os dois pontos entram depois do segundo dígito */
+  function maskHM(raw) { var d = String(raw).replace(/\D/g, "").slice(0, 4); if (d.length && +d.charAt(0) > 2) d = "0" + d; d = d.slice(0, 4); return d.length > 2 ? d.slice(0, 2) + ":" + d.slice(2) : d; }
+
+  function timeField(o) {
+    o = o || {};
+    var val = "", min = o.min || "", max = o.max || "", step = o.step ? Math.max(1, Math.round(+o.step / 60)) : 15;
+    var inp = h("input", { type: "text", inputmode: "numeric", placeholder: "hh:mm", maxlength: "5", autocomplete: "off", class: o.cls, name: o.name, id: o.id, "aria-haspopup": "dialog", "aria-expanded": "false" });
+    var btn = h("button", { type: "button", class: "m-date__btn", "aria-label": "Escolher o horário", title: "Escolher o horário" }, icon("clock"));
+    var box = h("div", { class: "m-date__box" }, inp, btn), err = h("small", { class: "m-date__err", role: "alert", hidden: true });
+    var el = h("div", { class: "m-date m-time" }, box, err);
+    var inst = { el: el, box: box, inp: inp, btn: btn, kind: "time", val: function () { return val; }, min: function () { return min; }, max: function () { return max; }, step: function () { return step; } };
+
+    function inRange(t) { return (!min || t >= min) && (!max || t <= max); }
+    function rangeMsg() { return min && max ? "Escolha um horário entre " + min + " e " + max + "." : (max ? "O horário não pode ser depois de " + max + "." : "O horário não pode ser antes de " + min + "."); }
+    function setErr(msg) { err.hidden = !msg; err.textContent = msg || ""; inp.setAttribute("aria-invalid", msg ? "true" : "false"); el.classList.toggle("is-bad", !!msg); }
+    function fire() { el.dispatchEvent(new Event("change", { bubbles: true })); }
+    function redraw() { if (cur && cur.inst === inst) renderTime(); }
+
+    inst.commit = function (t) { var changed = t !== val; val = t; inp.value = t; setErr(""); if (changed) fire(); };
+    inst.clear = function () { inst.commit(""); };
+
+    inp.addEventListener("input", function () {
+      var m = maskHM(inp.value), had = val; if (m !== inp.value) inp.value = m;
+      if (m.length === 5) {
+        var t = parseHM(m);
+        if (!t) { val = ""; setErr("Esse horário não existe. Use horas de 00 a 23 e minutos de 00 a 59."); }
+        else if (!inRange(t)) { val = ""; setErr(rangeMsg()); }
+        else { val = t; setErr(""); if (t !== had) fire(); redraw(); return; }
+        if (had) fire();
+      } else {
+        val = ""; setErr("");
+        if (had) fire();
+      }
+      redraw();
+    });
+    inp.addEventListener("blur", function () { if (inp.value && inp.value.length < 5 && !(cur && cur.inst === inst)) setErr("Digite o horário completo, como 08:30."); });
+    inp.addEventListener("click", function () { if (fine() && !inp.disabled) openTime(inst, false); });
+    inp.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" || (e.altKey && e.key === "ArrowUp")) { e.preventDefault(); openTime(inst, true); }
+      else if (e.key === "Enter" && cur && cur.inst === inst) { e.preventDefault(); closePicker(false); }
+      else if (e.key === "Tab" && cur && cur.inst === inst) closePicker(false);
+    });
+    btn.addEventListener("click", function () { if (cur && cur.inst === inst) closePicker(true); else openTime(inst, true); });
+
+    Object.defineProperties(el, {
+      value: { configurable: true, get: function () { return val; }, set: function (v) { v = String(v || "").slice(0, 5); val = parseHM(v); inp.value = val; setErr(""); redraw(); } },
+      min: { configurable: true, get: function () { return min; }, set: function (v) { min = v || ""; } },
+      max: { configurable: true, get: function () { return max; }, set: function (v) { max = v || ""; } },
+      id: { configurable: true, get: function () { return inp.id; }, set: function (v) { inp.id = v; } },
+      disabled: { configurable: true, get: function () { return inp.disabled; }, set: function (v) { inp.disabled = !!v; btn.disabled = !!v; } },
+      required: { configurable: true, get: function () { return inp.required; }, set: function (v) { inp.required = !!v; } }
+    });
+    el.focus = function () { inp.focus(); };
+    if (o.value) el.value = o.value;
+    return el;
+  }
+
+  function openTime(inst, focusIt) {
+    if (cur && cur.inst === inst) { if (focusIt) focusSel(); return; }
+    closePicker(false);
+    var s = cur = { kind: "time", inst: inst, view: "h", h: 0, w: 304, pop: h("div", { class: "m-dp m-dp--time", role: "dialog", "aria-label": "Escolher horário" }), timer: 0 };
+    mount(s, inst);
+    renderTime();
+    if (focusIt) focusSel();
+  }
+  /* o horário na faixa permitida (min e max opcionais) */
+  function timeOk(inst, t) { var min = inst.min(), max = inst.max(); return (!min || t >= min) && (!max || t <= max); }
+  function hourOk(inst, hh) { var min = inst.min(), max = inst.max(); return (!min || pad(hh) + ":59" >= min) && (!max || pad(hh) + ":00" <= max); }
+  function gridKeys(e, cols) {
+    var a = document.activeElement, list = [].slice.call(e.currentTarget.querySelectorAll("button:not([disabled])")), i = list.indexOf(a); if (i < 0) return;
+    var d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key], n;
+    if (d) n = i + d; else if (e.key === "Home") n = 0; else if (e.key === "End") n = list.length - 1; else return;
+    e.preventDefault(); if (n >= 0 && n < list.length) { list.forEach(function (b) { b.tabIndex = -1; }); list[n].tabIndex = 0; list[n].focus(); }
+  }
+  function renderTime() {
+    var s = cur; if (!s || s.kind !== "time") return;
+    var inst = s.inst, pop = s.pop, val = inst.val(), selH = val ? +val.slice(0, 2) : -1, selM = val ? +val.slice(3, 5) : -1, step = inst.step(), body, title, left, cols;
+    pop.innerHTML = "";
+    if (s.view === "h") {
+      title = "Hora"; cols = 6;
+      var tabH = selH >= 0 && hourOk(inst, selH) ? selH : (hourOk(inst, 8) ? 8 : -1);
+      for (var q = 0; q < 24 && tabH < 0; q++) if (hourOk(inst, q)) tabH = q;
+      if (tabH < 0) tabH = 0;
+      body = h("div", { class: "m-dp__pick m-dp__pick--6", role: "group", "aria-label": "Hora" });
+      for (var i = 0; i < 24; i++) (function (hh) {
+        body.appendChild(h("button", { type: "button", class: "m-dp__m m-dp__t" + (hh === selH ? " is-sel" : ""), disabled: !hourOk(inst, hh), tabindex: hh === tabH ? "0" : "-1", "aria-label": pad(hh) + " horas", "aria-pressed": String(hh === selH), onclick: function () { s.h = hh; s.view = "m"; renderTime(); focusSel(); } }, pad(hh)));
+      })(i);
+      left = h("span", { class: "m-dp__nav m-dp__nav--ghost", "aria-hidden": "true" });
+    } else {
+      title = pad(s.h) + " h · minutos"; cols = 4;
+      var mins = []; for (var k = 0; k < 60; k += step) mins.push(k);
+      var tabM = mins.indexOf(selM) > -1 && s.h === selH ? selM : (function () { for (var z = 0; z < mins.length; z++) if (timeOk(inst, pad(s.h) + ":" + pad(mins[z]))) return mins[z]; return mins[0]; })();
+      body = h("div", { class: "m-dp__pick m-dp__pick--4", role: "group", "aria-label": "Minutos" });
+      mins.forEach(function (mm) {
+        var t = pad(s.h) + ":" + pad(mm);
+        body.appendChild(h("button", { type: "button", class: "m-dp__m m-dp__t" + (t === val ? " is-sel" : ""), disabled: !timeOk(inst, t), tabindex: mm === tabM ? "0" : "-1", "aria-label": t.replace(":", " horas e ") + " minutos", "aria-pressed": String(t === val), onclick: function () { inst.commit(t); closePicker(fine()); } }, ":" + pad(mm)));
+      });
+      left = h("button", { type: "button", class: "m-dp__nav", "aria-label": "Voltar para as horas", onclick: function () { s.view = "h"; renderTime(); focusSel(); } }, icon("chevron-left"));
+    }
+    body.addEventListener("keydown", function (e) { gridKeys(e, cols); });
+    pop.appendChild(h("div", { class: "m-dp__head" }, left, h("span", { class: "m-dp__title m-dp__title--static" }, title), h("span", { class: "m-dp__nav m-dp__nav--ghost", "aria-hidden": "true" })));
+    pop.appendChild(body);
+    pop.appendChild(h("div", { class: "m-dp__foot" },
+      val ? h("button", { type: "button", class: "m-dp__f", onclick: function () { inst.clear(); closePicker(fine()); } }, "Limpar") : null,
+      h("button", { type: "button", class: "m-dp__f m-dp__f--end", onclick: function () { closePicker(true); } }, "Fechar")));
+    place();
+  }
+
   Med.dateField = dateField;
+  Med.timeField = timeField;
 })();

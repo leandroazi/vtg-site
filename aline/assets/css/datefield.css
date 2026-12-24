@@ -35,6 +35,11 @@ button.m-dp__title:hover { background: #F1EEE3; }
 .m-dp__d.is-sel { background: var(--m-petrol); color: #fff; }
 .m-dp__d:disabled, .m-dp__m:disabled { color: #B8AE9C; cursor: not-allowed; background: transparent; }
 .m-dp__pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.m-dp__pick--6 { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.m-dp__pick--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.m-dp__t { font-variant-numeric: tabular-nums; }
+.m-dp__pick--6 .m-dp__m { height: 42px; border-radius: 10px; }
+.m-dp__nav--ghost { visibility: hidden; }
 .m-dp__m { height: 46px; padding: 0; border: 0; border-radius: 12px; background: #F8F5EA; font: 600 14px var(--f-body); color: var(--m-ink); }
 .m-dp__m:hover:not(:disabled):not(.is-sel) { background: #EFEADA; }
 .m-dp__m.is-sel { background: var(--m-petrol); color: #fff; }

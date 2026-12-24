@@ -280,6 +280,8 @@
           b.appendChild(warn);
           b.appendChild(h("div", { class: "m-modal__actions" }, btn("Voltar", { onclick: close }), btn(edit ? "Salvar nova data" : "Agendar", { cls: "m-btn--primary", onclick: function () {
             if (!ps.value) { Med.toast("Escolha o paciente.", "err"); return; }
+            if (!dateI.value) { Med.toast("Informe a data, como 24/12/2026.", "err"); return; }
+            if (!timeI.value) { Med.toast("Informe o horário, como 08:30.", "err"); return; }
             if (!warn.hidden && /já tem consulta|Sala ocupada/.test(warn.textContent)) { Med.toast("Resolva o conflito de horário antes de salvar.", "err"); return; }
             var data = { date: dateI.value, time: timeI.value, duration: +durS.value, unit: unitS.value, doctor_id: ds.value, room_id: unitS.value === "online" ? "" : roomS.value, reason: reason.value };
             (edit ? A.updateAppointment(a.id, data) : A.createAppointment(Object.assign({ patient_id: ps.value, status: "confirmada" }, data))).then(function () { Med.toast(edit ? "Consulta remarcada." : "Consulta agendada."); close(); cursor = data.date; load(); }).catch(Med.err);
