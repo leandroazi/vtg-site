@@ -25,7 +25,7 @@ h1 { font-size:24px; margin:0 0 4px; }
 .sub { color:var(--muted); font-size:14px; margin:0 0 18px; }
 fieldset { border:0; padding:0; margin:0; min-width:0; }
 legend { font-size:13px; color:var(--muted); padding:0; margin-bottom:6px; }
-.opcoes { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.opcoes { display:grid; grid-template-columns:1fr; gap:8px; }
 .opcoes label { position:relative; display:block; }
 .opcoes input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
 .opcoes span { display:flex; align-items:center; justify-content:center; padding:12px; border:1px solid var(--stroke); border-radius:10px; font-weight:600; }
@@ -51,7 +51,7 @@ legend { font-size:13px; color:var(--muted); padding:0; margin-bottom:6px; }
         <legend>Eu sou</legend>
         <div class="opcoes">
           <label><input type="radio" name="perfil" value="/despachante/" checked><span>Despachante</span></label>
-          <label><input type="radio" name="perfil" value="/vendedor/"><span>Vendedor</span></label>
+          <!-- acesso do vendedor desligado por enquanto: <label><input type="radio" name="perfil" value="/vendedor/"><span>Vendedor</span></label> -->
         </div>
       </fieldset>
       <button type="submit" class="entrar">Continuar</button>
