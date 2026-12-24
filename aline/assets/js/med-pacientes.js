@@ -39,7 +39,7 @@
   function patientForm(p, done) {
     var edit = !!p; p = p || {};
     Med.dialog(edit ? "Dados do paciente" : "Novo paciente", function (b, close) {
-      var name = Med.input({ value: p.name || "", maxlength: 120 }), birth = Med.input({ type: "date", value: p.birth_date || "" }), wa = Med.input({ value: p.whatsapp ? U.fmtPhone(p.whatsapp) : "", placeholder: "(71) 90000-0000", inputmode: "tel" }), em = Med.input({ type: "email", value: p.email || "" }), cpf = Med.input({ value: p.cpf || "", maxlength: 14, inputmode: "numeric" }), city = Med.input({ value: p.city || "" });
+      var name = Med.input({ value: p.name || "", maxlength: 120 }), birth = Med.input({ type: "date", value: p.birth_date || "", max: U.todayISO(), birth: true }), wa = Med.input({ value: p.whatsapp ? U.fmtPhone(p.whatsapp) : "", placeholder: "(71) 90000-0000", inputmode: "tel" }), em = Med.input({ type: "email", value: p.email || "" }), cpf = Med.input({ value: p.cpf || "", maxlength: 14, inputmode: "numeric" }), city = Med.input({ value: p.city || "" });
       var docs = D.doctors().filter(function (d) { return Med.profile() !== "parceiro" || d.id === Med.user.doctor_id; });
       var resp = Med.select(docs.map(function (d) { return [d.id, d.name]; }), p.doctor_id || (Med.user.role === "medico" ? Med.user.doctor_id : (docs[0] || {}).id));
       var payer = Med.select([["particular", "Particular"], ["convenio", "Convênio"]], p.payer || "particular"), ins = Med.input({ value: p.insurance || "", placeholder: "Nome do convênio" }), note = Med.textarea({ rows: 3, value: p.admin_notes || "", placeholder: "Observações administrativas (não clínicas)" });
