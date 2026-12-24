@@ -105,6 +105,7 @@ function modal(html) {
   d.style.cssText = "border:1px solid var(--stroke);border-radius:14px;background:var(--card);color:var(--txt);max-width:520px;width:92vw;padding:18px";
   d.innerHTML = html + '<div style="margin-top:14px;text-align:right"><button class="sec sm" id="mx">Fechar</button></div>';
   document.body.appendChild(d); d.showModal(); $("#mx", d).onclick = () => { d.close(); d.remove(); };
+  return d;
 }
 
 // ====================== páginas públicas (QR e link antigo) ======================
@@ -225,10 +226,10 @@ async function entrarNoPortal() {
   if (!user) return (location.hash = "#/");
   if (papeis.includes("despachante")) return (location.hash = "#/despachante/painel");
   // Conta sem perfil de despachante: aqui não há o que ativar (o perfil só é criado pela equipe do VTG).
-  // Quem é vendedor é encaminhado ao portal do vendedor, que tem login e sessão próprios.
+  // O acesso do vendedor pela web está desligado por enquanto: não oferece o atalho para o portal dele.
   root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG"><div class="caixa"><h1>Esta conta não é de despachante</h1>
-    <p class="muted">Este portal é só para despachantes.${papeis.includes("vendedor") ? " Para entrar como vendedor, use o portal do vendedor." : " Os despachantes são cadastrados pela equipe do VTG."}</p>
-    <div style="margin-top:14px;display:grid;gap:8px">${papeis.includes("vendedor") ? '<a class="btn" href="/vendedor/">Ir para o portal do vendedor</a>' : ""}<button class="sec" id="sa">Sair</button></div></div></div>`;
+    <p class="muted">Este portal é só para despachantes.${papeis.includes("vendedor") ? " Quem é vendedor usa o aplicativo VTG." : " Os despachantes são cadastrados pela equipe do VTG."}</p>
+    <div style="margin-top:14px;display:grid;gap:8px"><button class="sec" id="sa">Sair</button></div></div></div>`;
   $("#sa").onclick = sair;
 }
 async function sair() { await sb.auth.signOut(); user = null; papeis = []; escritorio = null; identidade = null; location.hash = "#/"; rotear(); }
@@ -248,7 +249,7 @@ function portal({ perfil, nav, ativo, titulo, sub, corpo }) {
 
 // ====================== portal do despachante ======================
 const NAV_D = [["painel", "Painel", "home"], ["fila", "Fila de pacotes", "box"], ["andamento", "Em andamento", "refresh"], ["pendencias", "Pendências", "alert"],
-  ["concluidas", "Transferências concluídas", "check"], ["solicitacoes", "Solicitações", "bell"], ["clientes", "Clientes", "users"], ["cobrancas", "Cobranças", "card", true],
+  ["concluidas", "Transferências concluídas", "check"], ["solicitacoes", "Solicitações", "bell"], ["clientes", "Clientes", "users"], ["cobrancas", "Cobranças", "card"],
   ["documentos", "Documentos", "file", true], ["relatorios", "Relatórios", "chart", true], ["perfil", "Perfil e configurações", "user"]];
 let pacotes = [], fotoUrl = {}, vincs = [];
 
@@ -262,30 +263,84 @@ const pendentesVinc = () => vincs.filter((v) => v.status === "pendente");
 const ativosVinc = () => vincs.filter((v) => v.status === "ativo");
 const erroVinc = (e) => { const m = (e && e.message) || ""; return /nao_encontrado/.test(m) ? "Este pedido já foi tratado ou cancelado." : /sem_permissao/.test(m) ? "Esta conta não tem perfil de despachante." : "Não foi possível agora. Tente de novo."; };
 
-// Cartão com o código único do despachante (é o que o vendedor digita no app).
-function cartaoCodigo() {
-  const c = escritorio?.codigo || "";
-  return `<div class="cartao" style="margin-bottom:16px"><div class="cab"><h2>Seu código de despachante</h2></div>
+// Código do despachante (é o que o vendedor digita no app): único e com validade de 24 horas. Vencido, some da tela.
+const VALIDADE_CODIGO = 24 * 60 * 60 * 1000;
+const fimCodigo = () => (escritorio?.codigo_em ? Date.parse(escritorio.codigo_em) + VALIDADE_CODIGO : 0);
+const codigoVigente = () => (fimCodigo() > Date.now() ? escritorio?.codigo || "" : "");
+function mioloCodigo() {
+  const c = codigoVigente();
+  const titulo = '<div class="cab"><h2>Seu código de despachante</h2></div>';
+  if (!c) return `${titulo}<p class="muted small" style="margin-top:0">Gere um código quando um vendedor for pedir o vínculo. Ele é único e vale por 24 horas. Vínculos já aprovados continuam.</p><button id="rcod">Gerar código</button><div id="avcod"></div>`;
+  return `${titulo}
     <p class="muted small" style="margin-top:0">Passe este código ao vendedor. Ele digita no app do VTG, você aprova o pedido em “Solicitações” e abre um canal exclusivo entre vocês: pacotes direto no seu painel e chat.</p>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><code id="cod" style="font-size:26px;font-weight:800;letter-spacing:3px;padding:8px 14px;border:1px dashed var(--stroke);border-radius:10px;user-select:all">${esc(c || "—")}</code>
-      <button class="sec sm" id="ccod">Copiar</button><button class="sec sm" id="rcod">Gerar novo código</button></div>
-    <p class="muted small" style="margin-bottom:0">Se o código vazar, gere outro: o antigo deixa de funcionar na hora e os vínculos já aprovados continuam.</p><div id="avcod"></div></div>`;
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><code id="cod" style="font-size:26px;font-weight:800;letter-spacing:3px;padding:8px 14px;border:1px dashed var(--stroke);border-radius:10px;user-select:all">${esc(c)}</code>
+      <button class="sec sm" id="ccod">Copiar</button><button class="sec sm" id="rcod">Gerar outro</button></div>
+    <p class="muted small" style="margin-bottom:0">Vale até ${esc(dt(new Date(fimCodigo()).toISOString()))}. Depois disso ele sai da tela. Se vazar antes, gere outro: o anterior deixa de funcionar na hora.</p><div id="avcod"></div>`;
 }
+const cartaoCodigo = () => `<div class="cartao" id="cartao-cod" style="margin-bottom:16px">${mioloCodigo()}</div>`;
+let relogioCodigo;
 function ligarCodigo() {
-  const c = $("#ccod"); if (!c) return;
-  c.onclick = async () => { try { await navigator.clipboard.writeText(escritorio?.codigo || ""); c.textContent = "Copiado!"; } catch { c.textContent = "Selecione e copie"; } };
+  clearTimeout(relogioCodigo);
+  if (!$("#cartao-cod")) return;
+  const c = $("#ccod");
+  if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(codigoVigente()); c.textContent = "Copiado!"; } catch { c.textContent = "Selecione e copie"; } };
   $("#rcod").onclick = async () => {
-    if (!confirm("Gerar um novo código? O código atual deixa de funcionar. Vínculos já aprovados não são afetados.")) return;
+    if (codigoVigente() && !confirm("Gerar outro código? O atual deixa de funcionar. Vínculos já aprovados não são afetados.")) return;
     const { data, error } = await sb.rpc("regenerar_meu_codigo");
     if (error || !data) return msg($("#avcod"), "Não foi possível gerar o código agora.");
     await carregarPerfil(); rotear();
   };
+  // com o portal aberto, o código sai da tela na hora em que vence (só o cartão é redesenhado)
+  if (codigoVigente()) relogioCodigo = setTimeout(() => { const x = $("#cartao-cod"); if (x) { x.innerHTML = mioloCodigo(); ligarCodigo(); } }, fimCodigo() - Date.now() + 500);
+}
+
+// ---------- valor do serviço: o vendedor aprova antes de o processo avançar ----------
+const SIT_VALOR = { aguardando: ["a", "Aguardando o ok do vendedor"], aprovado: ["g", "Aprovado pelo vendedor"], recusado: ["r", "Recusado pelo vendedor"] };
+const reais = (n) => Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const precisaOk = (p) => p.valor_status !== "aprovado" && (p.status === "recebido" || p.valor != null);
+function lerReais(texto) {
+  let s = String(texto || "").replace(/R\$|\s/g, "");
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  return /^\d+(\.\d{1,2})?$/.test(s) ? Number(s) : NaN;
+}
+async function enviarValor(token, texto, descricao, aviso) {
+  const v = lerReais(texto);
+  if (!(v >= 0.01 && v <= 100000)) { msg(aviso, "Informe o valor, por exemplo 450,00."); return false; }
+  if (!confirm(`Enviar ${reais(v)} para o ok do vendedor?`)) return false;
+  const { error } = await sb.rpc("propor_valor", { p_token: token, p_valor: v, p_descricao: descricao });
+  if (error) {
+    const m = error.message || "";
+    msg(aviso, /concluido/.test(m) ? "Este processo já foi concluído." : /identificacao_pendente/.test(m) ? "Complete a identificação antes." : "Não foi possível enviar o valor agora.");
+    return false;
+  }
+  sb.functions.invoke("enviar-push", { body: { envio_token: token, valor: true } }).catch(() => {});   // avisa o celular do vendedor
+  return true;
+}
+const camposValor = (rotulo) => `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><input id="vv" inputmode="decimal" style="width:170px" placeholder="Valor (ex.: 450,00)"><input id="vd" maxlength="120" style="flex:1;min-width:200px" placeholder="Descrição (opcional): taxas e honorários"><button id="ve">${rotulo}</button></div><div id="avval"></div>`;
+function novaCobranca() {
+  const abertos = pacotes.filter((p) => p.status !== "concluido");
+  if (!abertos.length) return modal('<h2>Nova cobrança</h2><p class="muted">Nenhum processo em aberto. A cobrança é feita sobre um pacote recebido.</p>');
+  const d = modal(`<h2>Nova cobrança</h2><label>Processo</label><select id="vp" style="width:100%">${abertos.map((p) => `<option value="${esc(p.token)}">${esc(titPacote(p))} · ${esc(p.ficha?.veiculo?.placa || "")} · ${esc(p.ficha?.emissor?.nome || "vendedor")}${p.valor != null ? " · " + reais(p.valor) : ""}</option>`).join("")}</select>${camposValor("Enviar para o ok")}`);
+  $("#ve", d).onclick = async () => {
+    if (await enviarValor($("#vp", d).value, $("#vv", d).value, $("#vd", d).value, $("#avval", d))) { d.close(); d.remove(); rotear(); }
+  };
+}
+function paginaCobrancas(P) {
+  const com = pacotes.filter((p) => p.valor != null).sort((a, b) => new Date(b.valor_em) - new Date(a.valor_em));
+  const de = (s) => com.filter((p) => p.valor_status === s), soma = (l) => l.reduce((t, p) => t + Number(p.valor), 0);
+  const kpi = (rot, s) => `<div class="kpi"><div class="l">${rot}</div><div class="v">${reais(soma(de(s)))}</div><div class="s">${de(s).length} processo(s)</div></div>`;
+  P({ ativo: "cobrancas", titulo: "Cobranças", sub: "Valores enviados para o ok do vendedor. O pagamento é combinado fora do VTG.", corpo: `
+    <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">${kpi("Aguardando o ok", "aguardando")}${kpi("Aprovadas", "aprovado")}${kpi("Recusadas", "recusado")}</div>
+    <div class="cartao" style="margin-top:16px"><div class="cab"><h2>Valores enviados</h2><button id="nc">Nova cobrança</button></div>
+      ${com.length ? `<div style="overflow-x:auto"><table class="tabela"><tr><th>Processo</th><th>Vendedor</th><th>Valor</th><th>Situação</th><th>Enviado em</th></tr>${com.map((p) => `<tr><td><a href="#/despachante/pacote/${p.token}">${esc(titPacote(p))} · ${esc(p.ficha?.veiculo?.placa || "")}</a></td><td>${esc(p.ficha?.emissor?.nome || "—")}</td><td><b>${reais(p.valor)}</b></td><td><span class="dot ${SIT_VALOR[p.valor_status][0]}" style="display:inline-block;margin-right:6px"></span>${SIT_VALOR[p.valor_status][1]}</td><td class="muted">${dt(p.valor_em)}</td></tr>`).join("")}</table></div>` : '<p class="muted">Nenhum valor enviado ainda.</p>'}</div>` });
+  $("#nc").onclick = novaCobranca;
 }
 
 async function carregarPacotes() {
   try { await sb.rpc("receber_do_escritorio"); } catch {}
   const { data, error } = await sb.from("envios_despachante")
-    .select("token, ficha, fotos, criado_em, expira_em, status, recebido_em, prazo, concluido_em, historico, pendencias, docs_despachante")
+    .select("token, ficha, fotos, criado_em, expira_em, status, recebido_em, prazo, concluido_em, historico, pendencias, docs_despachante, valor, valor_descricao, valor_status, valor_em, valor_resposta_em")
     .eq("despachante_id", user.id).order("recebido_em", { ascending: false });
   pacotes = error ? [] : data || [];
   const paths = pacotes.map((p) => (p.fotos || [])[0]).filter((x) => x && !fotoUrl[x]);
@@ -306,7 +361,7 @@ function cartaoPacote(p) {
   return `<div class="pacote"><div class="corpo"><div class="foto">${f && fotoUrl[f] ? `<img src="${esc(fotoUrl[f])}" alt="">` : "Sem foto"}</div>
     <div class="info"><b>${esc(titPacote(p))}</b><div>${esc(v.placa || "")}</div><div class="muted">Vendedor: ${esc(p.ficha?.emissor?.nome || "—")}</div><div class="muted">Comprador: ${esc(c.nome || "—")}</div>
     <div style="margin-top:6px"><span class="badge-st ${stCor(p.status)}" style="font-size:12px;padding:3px 10px">${stRot(p.status)}</span></div>
-    <div class="muted" style="margin-top:4px">Prazo: ${p.prazo ? dia(p.prazo) : "não definido"}</div></div></div>
+    <div class="muted" style="margin-top:4px">Prazo: ${p.prazo ? dia(p.prazo) : "não definido"}</div><div class="muted">Valor: ${p.valor != null ? `${reais(p.valor)} · ${SIT_VALOR[p.valor_status][1].toLowerCase()}` : "não informado"}</div></div></div>
     <div class="acoes"><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Abrir pacote</a><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Pendências${pend ? " (" + pend + ")" : ""}</a></div></div>`;
 }
 
@@ -387,7 +442,7 @@ async function despachante(sub, arg) {
   await Promise.all([carregarPacotes(), carregarVinculos()]);
   const emAnd = pacotes.filter((p) => p.status !== "concluido"), conc = pacotes.filter((p) => p.status === "concluido");
   const pendAll = pacotes.flatMap((p) => abertas(p).map((x) => ({ ...x, p })));
-  const nav = NAV_D.map((n) => { const m = [...n]; if (n[0] === "fila") m[4] = pacotes.length || ""; if (n[0] === "pendencias") m[4] = pendAll.length || ""; if (n[0] === "solicitacoes") m[4] = pendentesVinc().length || ""; return m; });
+  const nav = NAV_D.map((n) => { const m = [...n]; if (n[0] === "fila") m[4] = pacotes.length || ""; if (n[0] === "pendencias") m[4] = pendAll.length || ""; if (n[0] === "solicitacoes") m[4] = pendentesVinc().length || ""; if (n[0] === "cobrancas") m[4] = pacotes.filter((p) => p.valor_status === "aguardando").length || ""; return m; });
   const P = (o) => portal({ perfil: "despachante", nav, ...o });
   if (sub === "painel") {
     const hoje = pacotes.filter((p) => mesmoDia(p.recebido_em)), hojeOk = hoje.filter((p) => p.status === "concluido").length;
@@ -405,12 +460,13 @@ async function despachante(sub, arg) {
         <div class="kpi"><div class="l">Concluídas no mês</div><div class="v">${mes.length}</div><div class="s">${conc.length} no total</div></div></div>
       <div class="cards3">
         <div class="cartao"><div class="cab"><h2>Pendências recentes</h2><a href="#/despachante/pendencias">Ver todas →</a></div>${pendAll.slice(0, 4).map((x) => `<a class="item" style="color:inherit;text-decoration:none" href="#/despachante/pacote/${x.p.token}"><span class="dot ${x.urgente ? "r" : "a"}"></span><b>${esc(titPacote(x.p))}</b><span class="muted" style="flex:1">${esc(x.texto)}</span><span class="muted small">${dt(x.em, { timeStyle: "short" })}</span></a>`).join("") || '<p class="muted">Nenhuma pendência aberta.</p>'}</div>
-        <div class="cartao"><div class="cab"><h2>Nova cobrança</h2></div><p class="muted">Gerar cobrança de serviço e taxas.</p><button class="sec" disabled>Em breve</button></div>
+        <div class="cartao"><div class="cab"><h2>Nova cobrança</h2><a href="#/despachante/cobrancas">Ver cobranças →</a></div><p class="muted">Envie o valor do serviço e taxas para o ok do vendedor. ${pacotes.filter((p) => p.valor_status === "aguardando").length} aguardando resposta.</p><button class="sec" id="nc">Nova cobrança</button></div>
         <div class="cartao"><div class="cab"><h2>Checklist</h2></div><p class="muted">Conferir documentos e etapas da transferência.</p><button class="sec" id="ck">Abrir checklist</button></div></div>
       <div class="cartao"><div class="cab"><h2>Pacotes em andamento <span class="pill">${emAnd.length} processos</span></h2><a href="#/despachante/andamento">Ver todos →</a></div>
         <div class="pacotes">${emAnd.slice(0, 3).map(cartaoPacote).join("") || '<p class="muted">Nenhum pacote em andamento. Em “Fila de pacotes”, cole o link recebido do vendedor.</p>'}</div></div>
       <div class="cartao" style="margin-top:16px"><div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap"><h2 style="margin:0">Etapas da transferência</h2>${etapas("conferido")}</div></div>` });
     ligarCodigo();
+    $("#nc").onclick = novaCobranca;
     $("#ck").onclick = () => modal(`<h2>Checklist da transferência</h2><ul style="line-height:1.9;padding-left:18px"><li>CNH do vendedor e do comprador</li><li>Comprovante de endereço do comprador</li><li>CRV / ATPV-e assinado</li><li>Dados do veículo conferidos (placa, chassi, Renavam)</li><li>Débitos e multas verificados</li><li>Vistoria, quando exigida</li><li>Taxas e comprovantes de pagamento</li><li>Protocolo registrado</li></ul>`);
     return;
   }
@@ -429,6 +485,7 @@ async function despachante(sub, arg) {
     return;
   }
   if (sub === "solicitacoes") return paginaSolicitacoes(P);
+  if (sub === "cobrancas") return paginaCobrancas(P);
   if (sub === "clientes") return paginaClientes(P);
   if (sub === "chat") return paginaChat(arg, P);
   if (sub === "pacote") return paginaPacote(arg, P);
@@ -465,9 +522,12 @@ async function paginaPacote(token, P) {
     <div class="cartao" style="margin-bottom:14px"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span class="badge-st ${stCor(p.status)}">${stRot(p.status)}</span>${etapas(p.status)}</div>
       <div class="acoes" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:end">
         <div style="flex:1;min-width:200px"><label style="margin-top:0">Observação (opcional)</label><input id="nota" maxlength="200" placeholder="Ex.: documentos conferidos"></div>
-        ${prox ? `<button id="av">Avançar para: ${prox[2]}</button>` : ""}
+        ${prox ? `<button id="av" ${precisaOk(p) ? "disabled" : ""}>Avançar para: ${prox[2]}</button>` : ""}
         <div><label style="margin-top:0">Prazo</label><input id="prazo" type="date" value="${p.prazo || ""}"></div><button class="sec" id="spz">Salvar prazo</button>
-        <button class="sec noprint" id="pr">Imprimir</button><button class="sec noprint" id="cp">Copiar dados</button></div><div id="aviso"></div></div>
+        <button class="sec noprint" id="pr">Imprimir</button><button class="sec noprint" id="cp">Copiar dados</button></div>${prox && precisaOk(p) ? '<p class="muted small" style="margin-bottom:0">Para avançar, o vendedor precisa aprovar o valor do serviço.</p>' : ""}<div id="aviso"></div></div>
+    <div class="cartao noprint" style="margin-bottom:14px"><div class="cab"><h2>Valor do serviço</h2></div>
+      ${p.valor != null ? `<div class="item"><span class="dot ${SIT_VALOR[p.valor_status][0]}"></span><b style="font-size:20px">${reais(p.valor)}</b><span class="muted" style="flex:1">${esc(p.valor_descricao || "")}</span><span class="small">${SIT_VALOR[p.valor_status][1]}${p.valor_resposta_em ? " em " + dt(p.valor_resposta_em) : ""}</span></div>` : '<p class="muted" style="margin:0">Informe o valor para o vendedor aprovar. O processo só avança depois do ok.</p>'}
+      ${p.status === "concluido" ? "" : camposValor(p.valor != null ? "Enviar novo valor" : "Enviar para o ok")}</div>
     <div class="cartao" style="margin-bottom:14px"><div class="cab"><h2>Pendências (${abertas(p).length} em aberto)</h2></div>
       ${pend.map((x) => `<div class="item"><span class="dot ${x.aberta ? (x.urgente ? "r" : "a") : "g"}"></span><span style="flex:1;${x.aberta ? "" : "text-decoration:line-through;opacity:.6"}">${esc(x.texto)}</span><span class="muted small">${dt(x.em)}</span>${x.aberta ? `<button class="ok sm" data-res="${esc(x.id)}">Resolver</button>` : ""}</div>`).join("") || '<p class="muted">Nenhuma pendência.</p>'}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><input id="pt" style="flex:1;min-width:200px" maxlength="300" placeholder="Nova pendência (ex.: comprador sem comprovante de endereço)"><label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="pu" style="width:auto"> urgente</label><button id="pa">Adicionar</button></div></div>
@@ -482,7 +542,8 @@ async function paginaPacote(token, P) {
     ${(f.documentos || []).length ? `<div class="cartao" style="margin-bottom:14px"><h2>Documentos do comprador</h2>${(f.documentos || []).map((d) => { const x = docs.find((y) => y.nome === d.nome); return `<div class="item"><span class="dot ${x ? "g" : "a"}"></span><span style="flex:1">${esc(d.nome)}</span>${x ? `<a class="btn sec sm" href="${esc(x.url)}" target="_blank" rel="noopener">Abrir ${esc((d.tipo || "").toUpperCase())}</a>` : '<span class="muted small">arquivo indisponível</span>'}</div>`; }).join("")}</div>` : ""}
     ${fotos.length ? `<div class="cartao" style="margin-bottom:14px"><h2>Fotos</h2><div class="fotos">${fotos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Foto ${i + 1}" loading="lazy"></a>`).join("")}</div></div>` : ""}
     <div class="cartao"><h2>Histórico</h2>${[...(p.historico || [])].reverse().map((h) => `<div class="item"><span class="dot g"></span><b>${esc(stRot(h.status))}</b><span style="flex:1" class="muted">${esc(h.nota || "")}</span><span class="muted small">${dt(h.em)} · ${esc(h.por || "")}</span></div>`).join("") || '<p class="muted">Sem registros.</p>'}</div>` });
-  const rec = async (fn, args) => { const { error } = await sb.rpc(fn, { p_token: token, ...args }); if (error) return msg($("#aviso"), "Não foi possível salvar agora."); rotear(); };
+  const rec = async (fn, args) => { const { error } = await sb.rpc(fn, { p_token: token, ...args }); if (error) return msg($("#aviso"), /valor_nao_aprovado/.test(error.message || "") ? "O vendedor ainda não aprovou o valor do serviço." : "Não foi possível salvar agora."); rotear(); };
+  if ($("#ve")) $("#ve").onclick = async () => { if (await enviarValor(token, $("#vv").value, $("#vd").value, $("#avval"))) rotear(); };
   if ($("#av")) $("#av").onclick = () => rec("atualizar_pacote", { p_status: prox[0], p_nota: $("#nota").value || null });
   $("#spz").onclick = () => $("#prazo").value ? rec("atualizar_pacote", { p_prazo: $("#prazo").value }) : msg($("#aviso"), "Escolha uma data.");
   $("#pa").onclick = async (ev) => {
