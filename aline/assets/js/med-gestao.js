@@ -1,4 +1,4 @@
-/* Área médica · Salas (reservas e sublocação), Fluxo de caixa e Equipe e ajustes */
+/* Área médica · Salas (reservas e sublocação), Financeiro e Equipe e ajustes */
 (function () {
   "use strict";
   var Med = window.Med, h = Med.h, icon = Med.icon, btn = Med.btn, A = Med.A, U = Med.U, D = Med.D, C = Med.charts;
@@ -83,7 +83,7 @@
     function bookDetail(b) {
       var room = D.rooms(true).filter(function (x) { return x.id === b.room_id; })[0] || {};
       Med.dialog(b.kind === "bloqueio" ? "Bloqueio de sala" : "Reserva de sala", function (bx, close) {
-        bx.appendChild(h("dl", { class: "m-dl" }, [["Sala", room.name || "—"], ["Quando", U.fmtLongCap(b.date) + ", " + b.start + " às " + b.end], ["Quem usa", who(b)], ["Finalidade", b.purpose || "—"], Med.can("finance") ? ["Valor", b.price ? Med.money(b.price) + (b.fin_id ? " · lançado no caixa" : "") : "sem cobrança"] : null, b.series ? ["Repetição", "Faz parte de uma série semanal"] : null].filter(Boolean).map(function (x) { return [h("dt", null, x[0]), h("dd", null, x[1])]; })));
+        bx.appendChild(h("dl", { class: "m-dl" }, [["Sala", room.name || "—"], ["Quando", U.fmtLongCap(b.date) + ", " + b.start + " às " + b.end], ["Quem usa", who(b)], ["Finalidade", b.purpose || "—"], Med.can("finance") ? ["Valor", b.price ? Med.money(b.price) + (b.fin_id ? " · lançado no financeiro" : "") : "sem cobrança"] : null, b.series ? ["Repetição", "Faz parte de uma série semanal"] : null].filter(Boolean).map(function (x) { return [h("dt", null, x[0]), h("dd", null, x[1])]; })));
         var allowed = !isDoc || b.who_id === Med.user.doctor_id;
         bx.appendChild(h("div", { class: "m-modal__actions m-modal__actions--wrap" }, btn("Fechar", { onclick: close }), allowed ? btn("Cancelar esta reserva", { cls: "m-btn--danger", onclick: function () { Med.confirm("Cancelar esta reserva?", who(b) + " · " + U.fmtShort(b.date) + ", " + b.start + "–" + b.end + ".", function () { try { D.cancelBooking(b.id, Med.user, false); close(); Med.toast("Reserva cancelada."); refresh(); } catch (e) { Med.err(e); } }, "Cancelar reserva", true); } }) : null,
           allowed && b.series ? btn("Cancelar esta e as seguintes", { cls: "m-btn--danger", onclick: function () { Med.confirm("Cancelar a série?", "Esta reserva e todas as seguintes dessa série serão canceladas.", function () { try { D.cancelBooking(b.id, Med.user, true); close(); Med.toast("Série cancelada."); refresh(); } catch (e) { Med.err(e); } }, "Cancelar série", true); } }) : null));
@@ -97,7 +97,7 @@
         var users = []; D.doctors().forEach(function (d) { users.push(["medico:" + d.id, d.name + " (médico do consultório)"]); }); D.partners().forEach(function (p) { users.push(["parceiro:" + p.id, p.name + (p.specialty ? " · " + p.specialty : "")]); }); users.push(["externo:", "Outro profissional (informar nome)"]); users.push(["bloqueio:", "Bloquear a sala (manutenção, uso interno)"]);
         if (isDoc) users = users.filter(function (u) { return u[0] === "medico:" + Med.user.doctor_id; });
         var who1 = Med.select(users, users[0][0]), ext = Med.input({ placeholder: "Nome do profissional" }), purpose = Med.input({ placeholder: "Ex.: Atendimentos de nutrição" }), price = Med.input({ type: "number", min: "0", step: "0.01", placeholder: "0,00" });
-        var weeks = Med.input({ type: "number", min: "1", max: "26", value: "1" }), launch = h("input", { type: "checkbox", id: "launch", checked: true }), launchL = h("label", { class: "m-check", for: "launch" }, launch, "Lançar a cobrança no fluxo de caixa");
+        var weeks = Med.input({ type: "number", min: "1", max: "26", value: "1" }), launch = h("input", { type: "checkbox", id: "launch", checked: true }), launchL = h("label", { class: "m-check", for: "launch" }, launch, "Lançar a cobrança no financeiro");
         var extF = Med.field("Nome do profissional", ext); extF.hidden = true; var warn = h("p", { class: "m-warn", role: "alert", hidden: true }), info = h("p", { class: "m-note m-note--flat", hidden: true });
         var priceF = Med.field("Valor da reserva (R$)", price, "Deixe em branco se não houver cobrança.");
         function applyTurno() { var t = TURNOS.filter(function (x) { return x[0] === turno.value; })[0]; if (t && t[2]) { s.value = t[2]; e.value = t[3]; } }
@@ -131,7 +131,7 @@
     refresh(); return root;
   };
 
-  /* ================= FLUXO DE CAIXA ================= */
+  /* ================= FINANCEIRO ================= */
   var U1 = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"], T1 = ["", "", "vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"], H1 = ["", "cento", "duzentos", "trezentos", "quatrocentos", "quinhentos", "seiscentos", "setecentos", "oitocentos", "novecentos"];
   function ate999(n) { if (n === 100) return "cem"; var c = Math.floor(n / 100), r = n % 100, p = []; if (c) p.push(H1[c]); if (r) { if (r < 20) p.push(U1[r]); else p.push(T1[Math.floor(r / 10)] + (r % 10 ? " e " + U1[r % 10] : "")); } return p.join(" e "); }
   function extensoInt(n) { if (n === 0) return "zero"; var m = Math.floor(n / 1000), r = n % 1000, s = ""; if (m) s = m === 1 ? "mil" : ate999(m) + " mil"; if (r) s += (s ? (r < 100 || r % 100 === 0 ? " e " : " ") : "") + ate999(r); return s; }
@@ -143,7 +143,7 @@
   }
   Med.extenso = extenso;
 
-  Med.views.caixa = function (r, token) {
+  Med.views.financeiro = function (r, token) {
     var today = U.todayISO(), preset = "mes", from = monthRange(0)[0], to = monthRange(0)[1], tipo = "", sit = "", q = "", limit = 25, root = h("div", { class: "m-stack" }), body = h("div", { class: "m-stack" });
     function setPreset(v) {
       preset = v; limit = 25; if (v === "mes") { from = monthRange(0)[0]; to = monthRange(0)[1]; } else if (v === "ant") { from = monthRange(-1)[0]; to = monthRange(-1)[1]; } else if (v === "90") { from = U.addDays(today, -89); to = today; }
@@ -213,9 +213,9 @@
     function exportCsv() {
       var rows = D.finBetween(from, to).sort(function (a, b) { return a.date.localeCompare(b.date); }), esc = function (v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; };
       var csv = "\ufeff" + ["Data", "Tipo", "Categoria", "Descrição", "Forma", "Situação", "Valor"].join(";") + "\r\n" + rows.map(function (f) { return [f.date.split("-").reverse().join("/"), f.type === "receita" ? "Receita" : "Despesa", f.category, f.description, f.method, f.status === "pago" ? "Pago" : "Previsto", (f.type === "despesa" ? "-" : "") + String(f.amount.toFixed(2)).replace(".", ",")].map(esc).join(";"); }).join("\r\n");
-      Med.download("fluxo-de-caixa-" + from + "-a-" + to + ".csv", csv, "text/csv;charset=utf-8"); Med.toast("Arquivo CSV gerado.");
+      Med.download("financeiro-" + from + "-a-" + to + ".csv", csv, "text/csv;charset=utf-8"); Med.toast("Arquivo CSV gerado.");
     }
-    root.appendChild(Med.pageHead("Fluxo de caixa", "Receitas, despesas e saldo do consultório.", [btn("Exportar CSV", { cls: "m-btn--xs", icon: "download-csv", onclick: exportCsv }), btn("Novo lançamento", { cls: "m-btn--primary", icon: "plus", onclick: function () { finForm(); } })]));
+    root.appendChild(Med.pageHead("Financeiro", "Receitas, despesas e saldo do consultório.", [btn("Exportar CSV", { cls: "m-btn--xs", icon: "download-csv", onclick: exportCsv }), btn("Novo lançamento", { cls: "m-btn--primary", icon: "plus", onclick: function () { finForm(); } })]));
     root.appendChild(h("div", { class: "m-filters" }, Med.seg([["mes", "Este mês"], ["ant", "Mês anterior"], ["90", "90 dias"], ["custom", "Outro período"]], preset, setPreset), customRow));
     root.appendChild(body);
     return D.ensureFinance().then(function () { if (Med.stale(token)) return null; draw(); return root; });

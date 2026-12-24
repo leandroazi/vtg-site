@@ -1,5 +1,5 @@
 /* Área médica · dados do consultório (modo demonstração).
-   Guarda usuários, salas, reservas, parceiros e o fluxo de caixa no armazenamento do navegador.
+   Guarda usuários, salas, reservas, parceiros e o financeiro no armazenamento do navegador.
    Consultas, pacientes, prontuário e laudos continuam em api.js (AlineAPI).
    ATENÇÃO: em demonstração as senhas ficam no navegador. A versão real usa autenticação e permissões no servidor. */
 (function () {
@@ -177,10 +177,11 @@
     save(); return true;
   }
 
-  /* ---------------- fluxo de caixa ---------------- */
+  /* ---------------- financeiro ---------------- */
   var CAT_IN = ["Consulta", "Exame", "Convênio", "Locação de sala", "Outras receitas"];
   var CAT_OUT = ["Aluguel e condomínio", "Pessoal", "Material e insumos", "Impostos e taxas", "Marketing", "Software e telefonia", "Equipamentos", "Outras despesas"];
   var METHODS = ["Pix", "Cartão", "Dinheiro", "Transferência", "Convênio"];
+  var PAY_CATS = ["Consulta", "Convênio"];
   function ensureFinance() {
     var d = load(); if (d.fin_seeded) return Promise.resolve();
     var t = U.todayISO(), from = U.addDays(t, -75);
@@ -190,6 +191,7 @@
       var meth = ["Pix", "Cartão", "Cartão", "Pix", "Dinheiro"];
       r[0].forEach(function (a) {
         if (a.status !== "realizada" || (a.doctor_id || "dr-aline") !== "dr-aline" || a.date > t) return;
+        if (d.fin.some(function (f) { return f.ref === a.id && PAY_CATS.indexOf(f.category) > -1; })) return; /* já lançado pela recepção */
         var conv = pay[a.patient_id] === "convenio";
         d.fin.push({ id: uid(), date: a.date, type: "receita", category: conv ? "Convênio" : "Consulta", description: (conv ? "Consulta (convênio) · " : "Consulta · ") + ((a.patient && a.patient.name) || "paciente"), amount: conv ? 280 : 450, method: conv ? "Convênio" : meth[Math.floor(rnd() * meth.length)], status: (conv && a.date > U.addDays(t, -20)) ? "previsto" : "pago", ref: a.id, created_by: "Demonstração" });
         if (!conv && rnd() < 0.22) d.fin.push({ id: uid(), date: a.date, type: "receita", category: "Exame", description: "Teste respiratório · " + ((a.patient && a.patient.name) || "paciente"), amount: 380, method: "Pix", status: "pago", ref: a.id, created_by: "Demonstração" });
@@ -212,7 +214,7 @@
   }
   function finBetween(from, to) { return clone(load().fin).filter(function (f) { return f.date >= from && f.date <= to; }).sort(function (a, b) { return b.date.localeCompare(a.date); }); }
   function saveFin(f, actor) {
-    if (!actor || actor.role === "medico" && !actor.admin) throw fail("unauthorized", "Sem permissão para o caixa.");
+    if (!actor || actor.role === "medico" && !actor.admin) throw fail("unauthorized", "Sem permissão para o financeiro.");
     var amt = Math.round((Number(String(f.amount).replace(",", ".")) || 0) * 100) / 100;
     if (!(amt > 0)) throw fail("invalid", "Informe um valor maior que zero.");
     if (!f.date) throw fail("invalid", "Informe a data.");
@@ -222,8 +224,24 @@
     x.date = f.date; x.type = f.type; x.category = f.category; x.description = f.description.trim().slice(0, 140); x.amount = amt; x.method = f.method || ""; x.status = f.status || "pago";
     save(); return clone(x);
   }
+  /* pagamento da consulta: o lançamento da receita guarda o id da consulta em "ref" */
+  function paymentOf(apptId) {
+    var f = load().fin.filter(function (x) { return x.ref === apptId && x.type === "receita" && PAY_CATS.indexOf(x.category) > -1; })[0];
+    return f ? { id: f.id, status: f.status, amount: f.amount, method: f.method, category: f.category, by: f.created_by } : null;
+  }
+  function savePayment(appt, data, actor) {
+    if (!actor || actor.role === "medico" && !actor.admin) throw fail("unauthorized", "Sem permissão para o financeiro.");
+    if (paymentOf(appt.id)) throw fail("invalid", "Esta consulta já tem pagamento registrado.");
+    var conv = data.method === "Convênio", name = (appt.patient && appt.patient.name) || "paciente";
+    return saveFin({ date: appt.date, type: "receita", category: conv ? "Convênio" : "Consulta", description: (conv ? "Consulta (convênio) · " : "Consulta · ") + name, amount: data.amount, method: data.method, status: data.status === "previsto" ? "previsto" : "pago", ref: appt.id }, actor);
+  }
+  function markPaid(finId, actor) {
+    if (!actor || actor.role === "medico" && !actor.admin) throw fail("unauthorized", "Sem permissão para o financeiro.");
+    var d = load(), x = d.fin.filter(function (y) { return y.id === finId; })[0]; if (!x) throw fail("not_found", "Lançamento não encontrado.");
+    x.status = "pago"; save(); return clone(x);
+  }
   function delFin(id, actor) {
-    if (!actor || actor.role === "medico" && !actor.admin) throw fail("unauthorized", "Sem permissão para o caixa.");
+    if (!actor || actor.role === "medico" && !actor.admin) throw fail("unauthorized", "Sem permissão para o financeiro.");
     var d = load(); d.fin = d.fin.filter(function (f) { return f.id !== id; }); d.bookings.forEach(function (b) { if (b.fin_id === id) b.fin_id = ""; }); save(); return true;
   }
   function reset() { db = null; store.del(KEY); load(); }
@@ -232,7 +250,7 @@
     load: load, login: login, users: users, saveUser: saveUser, doctors: doctors, doctorName: doctorName,
     rooms: rooms, saveRoom: saveRoom, partners: partners, savePartner: savePartner,
     conflicts: conflicts, bookingsBetween: bookingsBetween, addBookings: addBookings, cancelBooking: cancelBooking, apptsOn: apptsOn,
-    CAT_IN: CAT_IN, CAT_OUT: CAT_OUT, METHODS: METHODS, ensureFinance: ensureFinance, finBetween: finBetween, saveFin: saveFin, delFin: delFin,
+    CAT_IN: CAT_IN, CAT_OUT: CAT_OUT, METHODS: METHODS, ensureFinance: ensureFinance, paymentOf: paymentOf, savePayment: savePayment, markPaid: markPaid, finBetween: finBetween, saveFin: saveFin, delFin: delFin,
     mins: mins, hhmm: hhmm, reset: reset, norm: norm
   };
 })();

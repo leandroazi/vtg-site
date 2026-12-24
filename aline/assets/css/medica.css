@@ -276,6 +276,8 @@ a.m-pt--link:hover b { text-decoration-color: currentColor; }
 .m-live.is-over .m-live__t { color: #FFE6C7; }
 .m-live__act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .m-live .m-btn { border-color: transparent; }
+.m-live .m-btn:not(.m-btn--primary) { background: rgba(255, 255, 255, .12); color: #fff; border-color: rgba(255, 255, 255, .55); }
+.m-live .m-btn:not(.m-btn--primary):hover { background: rgba(255, 255, 255, .22); }
 .m-live .m-btn--primary { background: #fff; color: #00505B; }
 .m-live .m-btn--primary:hover { background: #F0FAFB; }
 .m-done { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
@@ -437,3 +439,17 @@ button.m-ev--room { cursor: pointer; }
   body.is-printing #m-print { display: block !important; }
   body.is-printing .m-sheet { border: 0; padding: 0; }
 }
+
+/* faixa de atendimento na ficha */
+.m-live--bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; padding: 12px 20px; border-radius: 16px; position: sticky; top: 8px; z-index: 6; }
+.m-live--bar .m-live__t { font-size: 1.9rem; }
+.m-live--bar .m-live__act { margin: 0 0 0 auto; }
+@media (max-width: 640px) { .m-live--bar { top: 56px; padding: 12px 16px; } .m-live--bar .m-live__act { margin-left: 0; width: 100%; } .m-live--bar .m-live__act .m-btn { width: 100%; justify-content: center; } }
+/* pagamento da consulta */
+.m-pay { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.m-pay small { color: var(--m-mute); font-size: 12.5px; }
+.m-pay--row { margin: 4px 0 12px; }
+.m-mute { color: var(--m-mute); }
+.m-paid { display: flex; gap: 10px; align-items: flex-start; background: #E3F3F5; color: #00505B; border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.5; margin: 4px 0 8px; }
+.m-paid .m-ico { margin-top: 2px; flex: none; }
+.m-paid--wait { background: #FBEEDC; color: #7A4A12; }

@@ -56,8 +56,22 @@
   }
 
   /* ---------------- ficha ---------------- */
+  /* faixa com cronômetro e botão de encerrar, enquanto este paciente está em atendimento com o médico que abriu a ficha */
+  function liveBanner(p) {
+    if (!Med.can("attend")) return Promise.resolve(null);
+    return A.listAppointments({ patient_id: p.id }).then(function (list) {
+      var a = list.filter(function (x) { return x.status === "atendimento" && (x.doctor_id || "dr-aline") === Med.user.doctor_id; })[0];
+      if (!a) return null;
+      var sched = (a.duration || 45) * 60000, timer = h("strong", { class: "m-live__t" }, Med.clock(Date.now() - Date.parse(a.started_at))), box = h("section", { class: "m-live m-live--bar", "aria-label": "Atendimento em andamento" });
+      var upd = function () { if (!box.isConnected) return; var e = Date.now() - Date.parse(a.started_at); timer.textContent = Med.clock(e); box.classList.toggle("is-over", e > sched); };
+      box.appendChild(h("div", { class: "m-live__top" }, Med.chip("Em atendimento", "live"), h("span", null, "Iniciado às " + Med.hm(a.started_at) + " · previsto " + (a.duration || 45) + " min")));
+      box.appendChild(timer);
+      box.appendChild(h("div", { class: "m-live__act" }, Med.apptActions(a, function () { box.remove(); })));
+      upd(); Med.tick(upd, 1000); return box;
+    }).catch(function () { return null; });
+  }
   function fichaView(id, tab, token) {
-    return A.getPatient(id).then(function (p) {
+    return A.getPatient(id).then(function (p) { return liveBanner(p).then(function (banner) {
       if (Med.stale(token)) return null;
       var root = h("div", { class: "m-stack" }), body = h("div"), tabs = [["dados", "Dados", "id-badge"], ["consultas", "Consultas", "calendar-check"], ["prontuario", "Prontuário", "clipboard"], ["arquivos", "Laudos e exames", "file-certificate"]];
       var resp = docOf(p), canClin = Med.can("clinical") && mineOf(p), bar = h("div", { class: "m-tabs", role: "tablist" });
@@ -65,10 +79,11 @@
       root.appendChild(h("a", { class: "m-back", href: "#/pacientes" }, icon("arrow-left"), "Pacientes"));
       root.appendChild(h("header", { class: "m-patient" }, h("span", { class: "m-user__av m-user__av--lg", "aria-hidden": "true" }, Med.initials(p.name)), h("div", null, h("h1", null, p.name), h("p", null, age(p) + " · " + (p.city || "cidade não informada") + " · " + payerLabel(p))),
         h("div", { class: "m-patient__act" }, p.whatsapp ? h("a", { class: "m-btn m-btn--xs", href: U.waHref(p.whatsapp), target: "_blank", rel: "noopener" }, icon("brand-whatsapp"), "WhatsApp") : null, btn("Editar dados", { cls: "m-btn--xs", icon: "edit", onclick: function () { patientForm(p, function () { Med.refresh(); }); } }))));
+      if (banner) root.appendChild(banner);
       root.appendChild(bar); root.appendChild(body);
       var fn = { dados: tabDados, consultas: tabConsultas, prontuario: tabProntuario, arquivos: tabArquivos }[tab] || tabDados;
       return Promise.resolve(fn(p, body, canClin)).then(function () { return root; });
-    }).catch(function (e) {
+    }); }).catch(function (e) {
       return h("div", { class: "m-stack" }, h("a", { class: "m-back", href: "#/pacientes" }, icon("arrow-left"), "Pacientes"), Med.card(null, h("div", { class: "m-lock" }, icon("lock"), h("h2", null, e && e.code === "not_responsible" ? "Ficha restrita" : "Não foi possível abrir"), h("p", null, e && e.code === "not_responsible" ? "Este paciente é acompanhado por outro médico. Somente o médico responsável acessa a ficha." : (e.pt || U.errMsg(e))))));
     });
   }

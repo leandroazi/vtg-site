@@ -24,14 +24,45 @@
       b.appendChild(h("div", { class: "m-done" }, h("div", null, h("small", null, "Duração do atendimento"), h("strong", null, Med.dur(d))), h("div", null, h("small", null, "Tempo de espera"), h("strong", null, Med.dur(w))), h("div", null, h("small", null, "Paciente"), h("strong", null, pName(a)))));
       b.appendChild(h("p", { class: "m-modal__text" }, "Início ", Med.hm(a.started_at), " · fim ", Med.hm(a.ended_at), ". O tempo ficou registrado e entra nos indicadores do painel."));
       if (!Med.can("finance") || a.doctor_id !== "dr-aline") { b.appendChild(h("div", { class: "m-modal__actions" }, btn("Concluir", { cls: "m-btn--primary", onclick: close }))); return; }
+      var pay = D.paymentOf(a.id);
+      if (pay && pay.status === "pago") { /* a recepção já lançou: só sinaliza */
+        b.appendChild(h("p", { class: "m-paid" }, icon("check"), h("span", null, h("b", null, "Pagamento já registrado"), " · " + Med.money(pay.amount) + (pay.method ? " · " + pay.method : "") + (pay.by ? " · lançado por " + String(pay.by).replace(" (demonstração)", "") : ""))));
+        b.appendChild(h("div", { class: "m-modal__actions" }, btn("Concluir", { cls: "m-btn--primary", onclick: close }))); return;
+      }
+      if (pay) { /* lançado como a receber */
+        b.appendChild(h("p", { class: "m-paid m-paid--wait" }, icon("hourglass"), h("span", null, h("b", null, "Pagamento a receber"), " · " + Med.money(pay.amount) + (pay.method ? " · " + pay.method : "") + ". A recepção já lançou; falta confirmar o recebimento.")));
+        b.appendChild(h("div", { class: "m-modal__actions" }, btn("Agora não", { onclick: close }), btn("Marcar como recebido", { cls: "m-btn--primary", icon: "check", onclick: function () { try { D.markPaid(pay.id, Med.user); Med.toast("Recebimento confirmado."); close(); } catch (e) { Med.err(e); } } })));
+        return;
+      }
       var val = Med.input({ type: "number", min: "0", step: "0.01", placeholder: "0,00", inputmode: "decimal" }), met = Med.select(D.METHODS, "Pix");
       b.appendChild(h("h3", { class: "m-modal__sub" }, "Registrar recebimento (opcional)"));
       b.appendChild(h("div", { class: "m-form2" }, Med.field("Valor recebido (R$)", val), Med.field("Forma de pagamento", met)));
-      b.appendChild(h("div", { class: "m-modal__actions" }, btn("Agora não", { onclick: close }), btn("Lançar no caixa", { cls: "m-btn--primary", icon: "cash", onclick: function () {
-        try { D.saveFin({ date: a.date, type: "receita", category: "Consulta", description: "Consulta · " + pName(a), amount: val.value, method: met.value, status: "pago", ref: a.id }, Med.user); Med.toast("Recebimento lançado no caixa."); close(); } catch (e) { Med.err(e); }
+      b.appendChild(h("div", { class: "m-modal__actions" }, btn("Agora não", { onclick: close }), btn("Lançar no financeiro", { cls: "m-btn--primary", icon: "cash", onclick: function () {
+        try { D.saveFin({ date: a.date, type: "receita", category: "Consulta", description: "Consulta · " + pName(a), amount: val.value, method: met.value, status: "pago", ref: a.id }, Med.user); Med.toast("Recebimento lançado no financeiro."); close(); } catch (e) { Med.err(e); }
       } })));
     });
   }
+  /* ---------------- pagamento da consulta (recepção e titular) ---------------- */
+  function payable(a) { return Med.can("finance") && (a.doctor_id || "dr-aline") === "dr-aline" && ["confirmada", "aguardando", "atendimento", "realizada"].indexOf(a.status) > -1; }
+  function payDialog(a, after) {
+    Med.dialog("Registrar pagamento", function (b, close) {
+      var val = Med.input({ type: "number", min: "0", step: "0.01", placeholder: "0,00", inputmode: "decimal" }), met = Med.select(D.METHODS, "Pix"), st = "pago";
+      b.appendChild(h("p", { class: "m-modal__text" }, pName(a) + " · " + U.fmtShort(a.date) + " às " + U.fmtTime(a.time) + ". Quando a médica encerrar o atendimento, o sistema mostra que o pagamento já foi lançado."));
+      b.appendChild(h("div", { class: "m-form2" }, Med.field("Valor (R$)", val), Med.field("Forma de pagamento", met), Med.field("Situação", Med.seg([["pago", "Recebido"], ["previsto", "A receber"]], "pago", function (v) { st = v; }), null, "m-span2")));
+      b.appendChild(h("div", { class: "m-modal__actions" }, btn("Cancelar", { onclick: close }), btn("Registrar", { cls: "m-btn--primary", icon: "cash", onclick: function () {
+        try { D.savePayment(a, { amount: val.value, method: met.value, status: st }, Med.user); Med.toast("Pagamento registrado."); close(); if (after) after(); } catch (e) { Med.err(e); }
+      } })));
+    });
+  }
+  /* situação do pagamento: etiqueta + botão quando falta registrar */
+  function payCell(a, after) {
+    if (!payable(a)) return h("span", { class: "m-mute" }, "—");
+    var p = D.paymentOf(a.id);
+    if (!p) return btn("Registrar pagamento", { cls: "m-btn--xs", icon: "cash", onclick: function () { payDialog(a, after); } });
+    if (p.status === "pago") return h("div", { class: "m-pay" }, Med.chip("Pago", "ok"), h("small", null, Med.money(p.amount) + (p.method ? " · " + p.method : "")));
+    return h("div", { class: "m-pay" }, Med.chip("A receber", "warn"), h("small", null, Med.money(p.amount) + (p.method ? " · " + p.method : "")), btn("Recebido", { cls: "m-btn--xs", icon: "check", onclick: function () { try { D.markPaid(p.id, Med.user); Med.toast("Recebimento confirmado."); if (after) after(); } catch (e) { Med.err(e); } } }));
+  }
+  Med.payCell = payCell;
   /* devolve os botões adequados ao estado da consulta e ao perfil de quem está usando */
   function actions(a, done, o) {
     o = o || {}; var out = [], doc = Med.can("attend") && (a.doctor_id || "dr-aline") === myDoctor();
@@ -160,6 +191,7 @@
           if (a.status === "aguardando") waitCells.push([w, a]);
           return h("div", { class: "m-st" }, Med.badge(a.status), w);
         } },
+        Med.can("finance") ? { label: "Pagamento", cell: function (a) { return payCell(a, load); } } : null,
         { label: "Ações", cell: function (a) { return h("div", { class: "m-actions" }, Med.apptActions(a, load)); } }
       ].filter(Boolean), rows, { label: "Fila do dia", rowClass: function (a) { return "is-" + a.status; } });
       if (!Med.can("allDoctors") || !D.doctors().length) { /* parceiro: coluna do médico é redundante, mas mantida por clareza */ }
@@ -203,6 +235,7 @@
           h("dl", null, [["Quando", U.fmtLongCap(a.date) + ", às " + U.fmtTime(a.time) + " · " + (a.duration || 45) + " min"], ["Onde", unit.modality === "online" ? "Online, por vídeo" : "Presencial, " + (unit.label || "") + (a.room_id ? " · " + ((D.rooms(true).filter(function (x) { return x.id === a.room_id; })[0] || {}).name || "") : "")], ["Motivo", a.reason || "Não informado"], a.quiz_summary ? ["Mapa de sintomas", a.quiz_summary] : null, a.started_at ? ["Atendimento", "início " + Med.hm(a.started_at) + (a.ended_at ? " · fim " + Med.hm(a.ended_at) + " · durou " + Med.dur(ms(a, "started_at", "ended_at")) : " (em andamento)")] : null, a.checked_in_at ? ["Chegada", Med.hm(a.checked_in_at) + (a.started_at ? " · espera " + Med.dur(ms(a, "checked_in_at", "started_at")) : "")] : null].filter(Boolean).map(function (x) { return [h("dt", null, x[0]), h("dd", null, x[1])]; }))));
         var live = a.status === "solicitada" || a.status === "confirmada", p = a.patient || {}, evt = { date: a.date, time: a.time, unit: U.apptUnit(a), modality: a.modality, protocol: a.protocol, confirmed: a.status === "confirmada", name: p.name };
         var msg = live ? U.agendaMsg(evt, "team") : "Olá, " + Med.firstName(p.name) + "! Aqui é da equipe da Dra. Aline Souza.";
+        if (payable(a)) b.appendChild(h("div", { class: "m-pay m-pay--row" }, h("small", null, "Pagamento"), payCell(a, function () { close(); open(a); })));
         var row = h("div", { class: "m-modal__actions m-modal__actions--wrap" });
         Med.apptActions(a, function () { close(); load(); }).forEach(function (x) { row.appendChild(x); });
         if (live || a.status === "aguardando") row.appendChild(btn("Remarcar", { cls: "m-btn--xs", icon: "calendar-event", onclick: function () { close(); apptForm(a); } }));
