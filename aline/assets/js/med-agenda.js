@@ -63,11 +63,20 @@
     return h("div", { class: "m-pay" }, Med.chip("A receber", "warn"), h("small", null, Med.money(p.amount) + (p.method ? " · " + p.method : "")), btn("Recebido", { cls: "m-btn--xs", icon: "check", onclick: function () { try { D.markPaid(p.id, Med.user); Med.toast("Recebimento confirmado."); if (after) after(); } catch (e) { Med.err(e); } } }));
   }
   Med.payCell = payCell;
+  /* depois de confirmar um pedido do site: se o paciente ainda não tem acesso à Área do paciente, a equipe decide se libera */
+  function offerAccess(a) {
+    var p = a.patient; if (!p || p.portal_enabled !== false || !/^\S+@\S+\.\S+$/.test(p.email || "")) return;
+    Med.dialog("Área do paciente", function (b, close) {
+      b.appendChild(h("p", { class: "m-modal__text" }, "Consulta confirmada. " + Med.firstName(p.name) + " ainda não tem acesso à Área do paciente. Liberando, entra com o e-mail " + p.email + " e vê as consultas e só os documentos que a equipe liberar."));
+      b.appendChild(h("div", { class: "m-modal__actions" }, btn("Agora não", { onclick: close }),
+        btn("Liberar acesso", { cls: "m-btn--primary", icon: "key", onclick: function () { A.setPortalAccess(p.id, true).then(function () { close(); Med.toast("Acesso de " + Med.firstName(p.name) + " liberado."); }).catch(Med.err); } })));
+    });
+  }
   /* devolve os botões adequados ao estado da consulta e ao perfil de quem está usando */
   function actions(a, done, o) {
     o = o || {}; var out = [], doc = Med.can("attend") && (a.doctor_id || "dr-aline") === myDoctor();
     function go(status, msg, extra) { return function () { setStatus(a, status, msg, function (r) { if (extra) extra(r); done(r); }); }; }
-    if (a.status === "solicitada") { out.push(btn("Confirmar", { cls: "m-btn--primary m-btn--xs", icon: "check", onclick: go("confirmada", "Consulta confirmada.") })); }
+    if (a.status === "solicitada") { out.push(btn("Confirmar", { cls: "m-btn--primary m-btn--xs", icon: "check", onclick: go("confirmada", "Consulta confirmada.", function () { offerAccess(a); }) })); }
     if (a.status === "solicitada" || a.status === "confirmada") {
       if (a.status === "confirmada") out.push(btn("Chegou", { cls: "m-btn--xs" + (doc ? "" : " m-btn--primary"), icon: "user-circle", onclick: go("aguardando", "Chegada registrada.") }));
       if (doc && a.status === "confirmada") out.push(btn("Iniciar", { cls: "m-btn--primary m-btn--xs", icon: "play", onclick: go("atendimento", "Atendimento iniciado.") }));

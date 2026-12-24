@@ -458,6 +458,8 @@
     }
     var demo = box.querySelector("[data-remind-demo]");
     if (demo) demo.hidden = A.mode !== "demo";
+    var tst = box.querySelector("[data-demo-test]");
+    if (tst) tst.hidden = A.mode !== "demo";
   }
 
   /* ---------- resumo do mapa de sintomas ---------- */

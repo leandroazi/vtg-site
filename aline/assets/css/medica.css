@@ -138,14 +138,14 @@ body.app { --m-bg: #F3EFE4; --m-surface: #FBF9F2; --m-card: #FFFFFF; --m-line: #
 .m-card__head h3 { font-size: 1.2rem; }
 .m-card__head p { color: var(--m-mute); font-size: 13.5px; margin-top: 3px; }
 .m-card__actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.m-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); gap: 14px; }
+.m-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(196px, 1fr)); gap: 14px; }
 .m-kpi { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; row-gap: 4px; align-content: start; background: var(--m-card); border: 1px solid var(--m-line); border-radius: 18px; padding: 14px 16px 16px; box-shadow: var(--m-shadow); min-width: 0; }
 .m-kpi > div { display: contents; }
 .m-kpi__ico { grid-row: 1; grid-column: 1; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: #E4F2F4; color: var(--m-teal-d); }
 .m-kpi__ico .m-ico { width: 17px; height: 17px; }
 .m-kpi.is-neg .m-kpi__ico { background: #FBEDE6; color: #9A3F22; }
 .m-kpi__label { grid-row: 1; grid-column: 2; align-self: center; font-size: 13px; color: var(--m-mute); font-weight: 600; line-height: 1.25; }
-.m-kpi__value { grid-column: 1 / -1; font: 400 clamp(1.45rem, 1.2rem + .5vw, 1.75rem)/1.15 var(--f-display); margin-top: 6px; color: var(--m-ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.m-kpi__value { grid-column: 1 / -1; font: 400 clamp(1.3rem, 1.05rem + .5vw, 1.75rem)/1.15 var(--f-display); margin-top: 6px; color: var(--m-ink); font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 .m-kpi__note { grid-column: 1 / -1; font-size: 12.5px; color: var(--m-mute); line-height: 1.35; }
 .m-now { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 28px; background: var(--m-petrol); color: #F5F1E3 !important; text-decoration: none; border-radius: 20px; padding: 18px clamp(18px, 3vw, 28px); box-shadow: var(--m-shadow); }
 .m-now:hover { background: #2D393C; }

@@ -350,7 +350,7 @@
       });
       return { slots: d.settings.slots, horizon_days: d.settings.horizon_days, min_notice_days: d.settings.min_notice_days, blocked: d.blocked.map(function (b) { return b.date; }), taken: taken };
     }
-    function patientOf(a) { var p = load().patients.filter(function (x) { return x.id === a.patient_id; })[0]; return p ? { id: p.id, name: p.name, whatsapp: p.whatsapp, email: p.email } : null; }
+    function patientOf(a) { var p = load().patients.filter(function (x) { return x.id === a.patient_id; })[0]; return p ? { id: p.id, name: p.name, whatsapp: p.whatsapp, email: p.email, portal_enabled: !!p.portal_enabled } : null; }
     function withPatient(a) { var c = JSON.parse(JSON.stringify(a)); c.patient = patientOf(a); return c; }
     var LIVE = ["solicitada", "confirmada", "aguardando", "atendimento"];
     function slotFree(date, time, exceptId, doctorId) {
@@ -648,7 +648,7 @@
         });
       });
     }
-    var APPT_SEL = "id,protocol,patient_id,date,time,modality,unit,status,reason,quiz_summary,first_visit,created_at,patient:patients(id,name,whatsapp,email)";
+    var APPT_SEL = "id,protocol,patient_id,date,time,modality,unit,status,reason,quiz_summary,first_visit,created_at,patient:patients(id,name,whatsapp,email,portal_enabled)";
     return {
       mode: "supabase",
       getSchedule: function () { return q(function (c) { return c.rpc("get_public_schedule"); }); },
