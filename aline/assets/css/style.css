@@ -1019,7 +1019,6 @@ dialog.adm-dialog::backdrop { background: rgba(40, 22, 16, 0.55); }
 .chegar__card { position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: row; align-items: stretch; background: linear-gradient(135deg, #3C4B4F 0%, #506266 62%, #5F7478 100%); border-radius: var(--leaf-sm); color: rgba(245, 241, 227, 0.9); box-shadow: var(--shadow); }
 .chegar__photo { position: relative; flex: 0 0 42%; min-height: 330px; margin: 0; background: var(--petrol-deep); }
 .chegar__photo img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 80%; }
-.chegar__photo figcaption { position: absolute; left: calc(100% + 7px); bottom: 14px; margin: 0; padding: 0; font-size: 0.64rem; font-weight: 500; letter-spacing: 0.08em; line-height: 1; color: rgba(245, 241, 227, 0.62); writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
 .chegar__body { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 6px; padding: clamp(26px, 3.2vw, 44px); }
 .chegar__wm { position: absolute; z-index: -1; right: -26px; bottom: -34px; height: 230px; aspect-ratio: 286 / 381; --c: #F8F5ED; opacity: 0.08; transform: rotate(-10deg); pointer-events: none; }
 .chegar__card::before { content: ""; position: absolute; z-index: -1; right: -90px; top: -90px; width: 320px; height: 320px; border-radius: 50%; border: 1.5px solid rgba(217, 200, 182, 0.3); box-shadow: inset 0 0 0 40px rgba(245, 241, 227, 0.04); }
@@ -1029,7 +1028,7 @@ dialog.adm-dialog::backdrop { background: rgba(40, 22, 16, 0.55); }
 .chegar__card address { font-style: normal; margin-bottom: 18px; line-height: 1.6; }
 .chegar__btns { display: flex; flex-wrap: wrap; gap: 12px; }
 @media (max-width: 860px) { .chegar { grid-template-columns: 1fr; } }
-@media (max-width: 640px) { .chegar__photo figcaption { left: auto; right: 12px; bottom: 10px; writing-mode: horizontal-tb; transform: none; color: rgba(255, 255, 255, 0.86); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55); } .chegar__body .ibox { display: none; } .chegar__card { flex-direction: column; } .chegar__photo { flex: none; min-height: 0; aspect-ratio: 16 / 10; } .chegar__photo img { object-position: 50% 84%; } }
+@media (max-width: 640px) { .chegar__body .ibox { display: none; } .chegar__card { flex-direction: column; } .chegar__photo { flex: none; min-height: 0; aspect-ratio: 16 / 10; } .chegar__photo img { object-position: 50% 84%; } }
 
 /* ---------- escolha do local de atendimento ---------- */
 .units__label { margin: 20px 0 10px; font-weight: 700; font-size: 1rem; color: var(--ink); }
