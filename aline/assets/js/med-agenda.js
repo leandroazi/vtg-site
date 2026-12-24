@@ -118,6 +118,10 @@
           kp.push(Med.kpi("Saldo do período", Med.money(inc - out), { icon: "wallet", note: "recebido " + Med.money(inc) + " · pago " + Med.money(out), cls: inc - out < 0 ? "is-neg" : "" }));
         }
         body.appendChild(h("div", { class: "m-kpis" }, kp));
+        /* fechamento automático do caixa aguardando conferência (médica titular) */
+        var rev = Med.profile() === "titular" ? D.pendingReviews() : [];
+        if (rev.length) body.appendChild(Med.card("Caixa encerrado automaticamente", h("div", null, h("p", { class: "m-note m-note--flat" }, icon("alert-triangle"), "Não houve fechamento manual " + (rev.length > 1 ? "nestes dias" : "neste dia") + ", então o sistema encerrou o caixa à meia-noite. Confira os valores para confirmar."),
+          h("ul", { class: "m-list" }, rev.slice(0, 5).map(function (c) { var t = c.totals; return h("li", null, h("div", null, h("b", null, U.fmtLongCap(c.date)), h("small", null, "Recebido " + Med.money(t.in_paid) + " · pago " + Med.money(t.out_paid) + " · saldo " + Med.money(t.balance))), h("div", { class: "m-list__act" }, h("a", { class: "m-btn m-btn--xs m-btn--primary", href: "#/financeiro/fechamento" }, icon("check"), "Conferir"))); }))), { sub: Med.plural(rev.length, "dia aguarda", "dias aguardam") + " a sua conferência.", cls: "m-card--accent" }));
         /* a confirmar */
         if (pend.length) body.appendChild(Med.card("Pedidos para confirmar", h("ul", { class: "m-list" }, pend.slice(0, 5).map(function (a) {
           return h("li", null, h("div", null, h("b", null, pName(a)), h("small", null, U.fmtShort(a.date) + " às " + U.fmtTime(a.time) + " · " + (U.unitOf(U.apptUnit(a)) || {}).label + (docFilter ? "" : " · " + D.doctorName(a.doctor_id || "dr-aline")))), h("div", { class: "m-list__act" }, actions(a, render)));

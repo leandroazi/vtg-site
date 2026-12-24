@@ -4,7 +4,7 @@
    ATENÇÃO: em demonstração as senhas ficam no navegador. A versão real usa autenticação e permissões no servidor. */
 (function () {
   "use strict";
-  var A = window.AlineAPI, U = A.util, store = U.store, KEY = "aline_med_v1", V = 2;
+  var A = window.AlineAPI, U = A.util, store = U.store, KEY = "aline_med_v1", V = 3;
   var db = null;
 
   function uid() { return "m" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
@@ -37,7 +37,7 @@
     });
     bk.push({ id: uid(), room_id: "sala-1", date: U.addDays(mon, 4), start: "13:00", end: "18:00", kind: "bloqueio", who_kind: "", who_id: "", who_name: "Manutenção", purpose: "Revisão do ar-condicionado", price: 0, fin_id: "", status: "reservada", series: "" });
     return {
-      v: V, fin_seeded: false, fin: [], visits: 0,
+      v: V, fin_seeded: false, fin: [], visits: 0, closings: [], closing_log: [], recon: {}, auto_from: U.addDays(t, -3),
       users: [
         { id: "u-aline", name: "Dra. Aline Souza", role: "medico", doctor_id: "dr-aline", crm: "24197 BA", crm_n: "24197", admin: true, active: true, password: "demo2026", title: "Médica titular" },
         { id: "u-tiago", name: "Dr. Tiago Barreto", role: "medico", doctor_id: "dr-tiago", crm: "11111 BA", crm_n: "11111", admin: false, active: true, password: "demo2026", title: "Médico parceiro (exemplo)" },
@@ -209,6 +209,7 @@
           if (ds(e[3]) <= t) d.fin.push({ id: uid(), date: ds(e[3]), type: "despesa", category: e[0], description: e[1], amount: e[2], method: e[4], status: "pago", ref: "", created_by: "Demonstração" });
         });
       }
+      seedClosings(d, t, rnd);
       d.fin_seeded = true; save();
     });
   }
@@ -220,6 +221,7 @@
     if (!f.date) throw fail("invalid", "Informe a data.");
     if (!f.description || !f.description.trim()) throw fail("invalid", "Descreva o lançamento.");
     var d = load(), x = f.id ? d.fin.filter(function (y) { return y.id === f.id; })[0] : null;
+    guardOpen(f.date); if (x) guardOpen(x.date);
     if (!x) { x = { id: uid(), ref: f.ref || "", created_by: actor.name }; d.fin.push(x); }
     x.date = f.date; x.type = f.type; x.category = f.category; x.description = f.description.trim().slice(0, 140); x.amount = amt; x.method = f.method || ""; x.status = f.status || "pago";
     save(); return clone(x);
@@ -238,11 +240,158 @@
   function markPaid(finId, actor) {
     if (!actor || actor.role === "medico" && !actor.admin) throw fail("unauthorized", "Sem permissão para o financeiro.");
     var d = load(), x = d.fin.filter(function (y) { return y.id === finId; })[0]; if (!x) throw fail("not_found", "Lançamento não encontrado.");
-    x.status = "pago"; save(); return clone(x);
+    guardOpen(x.date); x.status = "pago"; save(); return clone(x);
   }
   function delFin(id, actor) {
     if (!actor || actor.role === "medico" && !actor.admin) throw fail("unauthorized", "Sem permissão para o financeiro.");
-    var d = load(); d.fin = d.fin.filter(function (f) { return f.id !== id; }); d.bookings.forEach(function (b) { if (b.fin_id === id) b.fin_id = ""; }); save(); return true;
+    var d = load(), cur = d.fin.filter(function (f) { return f.id === id; })[0]; if (cur) guardOpen(cur.date);
+    d.fin = d.fin.filter(function (f) { return f.id !== id; }); d.bookings.forEach(function (b) { if (b.fin_id === id) b.fin_id = ""; }); save(); return true;
+  }
+
+  /* ---------------- fechamento de caixa e conciliação bancária ---------------- */
+  function r2(x) { return Math.round((Number(x) || 0) * 100) / 100; }
+  function num(v) { if (v === "" || v == null) return 0; var n = Number(String(v).replace(/\./g, function (m, i, s) { return s.indexOf(",") > -1 ? "" : m; }).replace(",", ".")); return isFinite(n) ? n : 0; }
+  function isFinActor(a) { return !!a && (a.role === "secretaria" || !!a.admin); }
+  function isGestor(a) { return !!a && a.role === "medico" && !!a.admin; }
+  function dayEntries(date) { return load().fin.filter(function (f) { return f.date === date; }); }
+  /* dinheiro em espécie fica no caixa físico; os demais meios (Pix, cartão, transferência, convênio) passam pelo banco */
+  function totalsOf(list) {
+    var t = { in_paid: 0, out_paid: 0, in_pend: 0, out_pend: 0, count: list.length, by_method: {}, cash_in: 0, cash_out: 0, bank_in: 0, bank_out: 0 };
+    list.forEach(function (f) {
+      var rec = f.type === "receita";
+      if (f.status === "pago") {
+        var m = f.method || "Outros", b = t.by_method[m] || (t.by_method[m] = { in: 0, out: 0 });
+        if (rec) { t.in_paid += f.amount; b.in += f.amount; } else { t.out_paid += f.amount; b.out += f.amount; }
+        if (f.method === "Dinheiro") { if (rec) t.cash_in += f.amount; else t.cash_out += f.amount; } else { if (rec) t.bank_in += f.amount; else t.bank_out += f.amount; }
+      } else if (rec) t.in_pend += f.amount; else t.out_pend += f.amount;
+    });
+    ["in_paid", "out_paid", "in_pend", "out_pend", "cash_in", "cash_out", "bank_in", "bank_out"].forEach(function (k) { t[k] = r2(t[k]); });
+    Object.keys(t.by_method).forEach(function (m) { t.by_method[m].in = r2(t.by_method[m].in); t.by_method[m].out = r2(t.by_method[m].out); });
+    t.balance = r2(t.in_paid - t.out_paid); t.cash_expected = r2(t.cash_in - t.cash_out);
+    return t;
+  }
+  function dayTotals(date) { return totalsOf(dayEntries(date)); }
+  function closingOf(date) { var c = load().closings.filter(function (x) { return x.date === date; })[0]; return c ? clone(c) : null; }
+  function listClosings(from, to) { return clone(load().closings).filter(function (c) { return (!from || c.date >= from) && (!to || c.date <= to); }).sort(function (a, b) { return b.date.localeCompare(a.date); }); }
+  function guardOpen(date) {
+    if (load().closings.some(function (c) { return c.date === date; })) throw fail("closed", "O caixa de " + U.fmtShort(date) + " está fechado. A médica titular pode reabri-lo em Financeiro > Fechamento de caixa.");
+  }
+  function closeLog(d, date, action, by, note) { d.closing_log.push({ id: uid(), date: date, action: action, by: by, at: new Date().toISOString(), note: note || "" }); }
+  function closeDay(date, data, actor) {
+    if (!isFinActor(actor)) throw fail("unauthorized", "Sem permissão para fechar o caixa.");
+    data = data || {}; var today = U.todayISO();
+    if (!date || date > today) throw fail("invalid", "Não é possível fechar um dia que ainda não aconteceu.");
+    if (closingOf(date)) throw fail("invalid", "O caixa deste dia já está fechado.");
+    var t = dayTotals(date), counted = (data.cash_counted === "" || data.cash_counted == null) ? null : r2(num(data.cash_counted));
+    if (counted != null && counted < 0) throw fail("invalid", "Informe um valor válido para o dinheiro contado.");
+    var d = load(), c = { id: uid(), date: date, auto: false, closed_at: new Date().toISOString(), closed_by: actor.name, totals: t, cash_expected: t.cash_expected, cash_counted: counted, cash_diff: counted == null ? null : r2(counted - t.cash_expected), notes: String(data.notes || "").slice(0, 400), conferred: false, conferred_at: "", conferred_by: "", conferred_note: "" };
+    d.closings.push(c); closeLog(d, date, "fechamento manual", actor.name, c.notes); save(); return clone(c);
+  }
+  function reopenDay(date, note, actor) {
+    if (!isGestor(actor)) throw fail("unauthorized", "Somente a médica titular reabre um caixa fechado.");
+    if (!note || String(note).trim().length < 3) throw fail("invalid", "Explique o motivo da reabertura.");
+    var d = load(), n = d.closings.length; d.closings = d.closings.filter(function (c) { return c.date !== date; });
+    if (d.closings.length === n) throw fail("not_found", "Este dia não está fechado.");
+    closeLog(d, date, "reabertura", actor.name, String(note).trim().slice(0, 300)); save(); return true;
+  }
+  /* fecha sozinho, à meia-noite, os dias com lançamentos que ninguém fechou. { force: true } trata o dia de hoje como encerrado (demonstração). */
+  function autoClose(o) {
+    o = o || {}; var d = load(), today = U.todayISO(), last = o.force ? today : U.addDays(today, -1), made = [];
+    for (var dt = d.auto_from || today; dt <= last; dt = U.addDays(dt, 1)) {
+      if (d.closings.some(function (c) { return c.date === dt; })) continue;
+      var list = dayEntries(dt); if (!list.length) continue;
+      var t = totalsOf(list), c = { id: uid(), date: dt, auto: true, closed_at: new Date(dt + "T23:59:59").toISOString(), closed_by: "Sistema (fechamento automático)", totals: t, cash_expected: t.cash_expected, cash_counted: null, cash_diff: null, notes: "Encerrado automaticamente à meia-noite por falta de fechamento manual.", conferred: false, conferred_at: "", conferred_by: "", conferred_note: "" };
+      d.closings.push(c); closeLog(d, dt, "fechamento automático", "Sistema", c.notes); made.push(clone(c));
+    }
+    if (made.length) save(); return made;
+  }
+  function pendingReviews() { return listClosings().filter(function (c) { return c.auto && !c.conferred; }).reverse(); }
+  function confer(date, note, actor) {
+    if (!isGestor(actor)) throw fail("unauthorized", "A conferência é feita pela médica titular.");
+    var d = load(), c = d.closings.filter(function (x) { return x.date === date; })[0]; if (!c) throw fail("not_found", "Fechamento não encontrado.");
+    c.conferred = true; c.conferred_at = new Date().toISOString(); c.conferred_by = actor.name; c.conferred_note = String(note || "").trim().slice(0, 300);
+    closeLog(d, date, "conferência", actor.name, c.conferred_note); save(); return clone(c);
+  }
+  /* conciliação bancária: resumo do dia (créditos e débitos no banco x lançamentos pagos fora do dinheiro) */
+  function reconOf(date) { var r = load().recon[date]; return r ? clone(r) : null; }
+  function reconList(from, to) { var d = load(); return Object.keys(d.recon).filter(function (k) { return (!from || k >= from) && (!to || k <= to); }).sort().map(function (k) { return clone(d.recon[k]); }); }
+  function reconFor(date, bankIn, bankOut) { var t = dayTotals(date), bi = r2(bankIn), bo = r2(bankOut); return { sys_in: t.bank_in, sys_out: t.bank_out, sys_net: r2(t.bank_in - t.bank_out), bank_in: bi, bank_out: bo, bank_net: r2(bi - bo), diff: r2((bi - bo) - (t.bank_in - t.bank_out)) }; }
+  function saveRecon(date, rec, actor) {
+    if (!isFinActor(actor)) throw fail("unauthorized", "Sem permissão para conciliar.");
+    if (!date || date > U.todayISO()) throw fail("invalid", "Informe uma data que já aconteceu.");
+    var bi = num(rec.bank_in), bo = num(rec.bank_out);
+    if (bi < 0 || bo < 0) throw fail("invalid", "Informe créditos e débitos como valores positivos.");
+    var d = load(), x = reconFor(date, bi, bo);
+    d.recon[date] = Object.assign({ date: date, mode: rec.mode === "extrato" ? "extrato" : "manual", note: String(rec.note || "").trim().slice(0, 300), matched: rec.matched || 0, only_stmt: rec.only_stmt || 0, only_sys: rec.only_sys || 0, file: rec.file || "", by: actor.name, at: new Date().toISOString() }, x);
+    save(); return clone(d.recon[date]);
+  }
+  function nameHit(f, ln) {
+    var memo = norm(ln.desc), toks = norm(f.description).split(" ").filter(function (w) { return w.length > 3 && ["consulta", "convenio", "sala", "teste", "respiratorio", "aluguel", "impostos"].indexOf(w) < 0; });
+    return toks.some(function (w) { return memo.indexOf(w) > -1; });
+  }
+  /* compara as linhas do extrato com os lançamentos pagos (fora do dinheiro) ainda não conciliados; não grava nada */
+  function matchStatement(lines, o) {
+    o = o || {}; var win = o.window == null ? 3 : o.window, d = load(), used = {}, matches = [], onlyStmt = [];
+    var cand = d.fin.filter(function (f) { return f.status === "pago" && f.method !== "Dinheiro" && !f.rec; });
+    lines.slice().sort(function (a, b) { return a.date.localeCompare(b.date); }).forEach(function (ln) {
+      var type = ln.amount >= 0 ? "receita" : "despesa", amt = r2(Math.abs(ln.amount)), best = null, bs = 1e9;
+      cand.forEach(function (f) {
+        if (used[f.id] || f.type !== type || Math.abs(f.amount - amt) > 0.005) return;
+        var dd = Math.abs((U.parseISO(f.date) - U.parseISO(ln.date)) / 86400000); if (dd > win) return;
+        var sc = dd * 10 + (nameHit(f, ln) ? 0 : 5); if (sc < bs) { best = f; bs = sc; }
+      });
+      if (best) { used[best.id] = 1; matches.push({ line: ln, fin: clone(best) }); } else onlyStmt.push(ln);
+    });
+    var dates = lines.map(function (l) { return l.date; }).sort(), from = dates[0], to = dates[dates.length - 1];
+    var onlySys = from ? cand.filter(function (f) { return !used[f.id] && f.date >= from && f.date <= to; }).map(clone) : [];
+    return { matches: matches, onlyStmt: onlyStmt, onlySys: onlySys, from: from || "", to: to || "" };
+  }
+  /* grava a conciliação: marca os lançamentos, cria os escolhidos e guarda o resumo de cada dia do extrato */
+  function applyStatement(res, create, actor, file) {
+    if (!isFinActor(actor)) throw fail("unauthorized", "Sem permissão para conciliar.");
+    var d = load(), at = new Date().toISOString(), made = [], skipped = [], perDay = {};
+    function day(dt) { return perDay[dt] || (perDay[dt] = { in: 0, out: 0, matched: 0, stmt: 0, sys: 0 }); }
+    var allLines = res.matches.map(function (m) { return m.line; }).concat(res.onlyStmt);
+    allLines.forEach(function (ln) { var p = day(ln.date); if (ln.amount >= 0) p.in += ln.amount; else p.out += -ln.amount; });
+    res.matches.forEach(function (m) {
+      var f = d.fin.filter(function (x) { return x.id === m.fin.id; })[0]; if (!f) return;
+      f.rec = { at: at, by: actor.name, memo: m.line.desc, stmt_date: m.line.date, file: file || "" }; day(m.line.date).matched++;
+    });
+    (create || []).forEach(function (ln) {
+      if (d.closings.some(function (c) { return c.date === ln.date; })) { skipped.push({ line: ln, why: "caixa de " + U.fmtShort(ln.date) + " fechado" }); return; }
+      var rec = ln.amount >= 0;
+      var f = { id: uid(), date: ln.date, type: rec ? "receita" : "despesa", category: rec ? "Outras receitas" : "Outras despesas", description: String(ln.desc || "Lançamento do extrato").slice(0, 140), amount: r2(Math.abs(ln.amount)), method: "Transferência", status: "pago", ref: "", created_by: actor.name, rec: { at: at, by: actor.name, memo: ln.desc, stmt_date: ln.date, file: file || "" } };
+      d.fin.push(f); made.push(clone(f)); day(ln.date).matched++;
+    });
+    res.onlyStmt.forEach(function (ln) { if (!(create || []).some(function (c) { return c === ln || (c.date === ln.date && c.amount === ln.amount && c.desc === ln.desc); })) day(ln.date).stmt++; });
+    res.onlySys.forEach(function (f) { day(f.date).sys++; });
+    Object.keys(perDay).forEach(function (dt) {
+      if (dt > U.todayISO()) return; var p = perDay[dt], x = reconFor(dt, p.in, p.out);
+      d.recon[dt] = Object.assign({ date: dt, mode: "extrato", note: "", matched: p.matched, only_stmt: p.stmt, only_sys: p.sys, file: file || "", by: actor.name, at: at }, x);
+    });
+    save(); return { matched: res.matches.length, created: made.length, skipped: skipped, days: Object.keys(perDay).length };
+  }
+  /* extrato de exemplo para testar a importação (demonstração) */
+  function sampleStatement() {
+    var t = U.todayISO(), from = U.addDays(t, -6), list = load().fin.filter(function (f) { return f.status === "pago" && f.method !== "Dinheiro" && f.date >= from && f.date <= t; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
+    var rows = [], i = 0;
+    list.forEach(function (f) {
+      i++; if (i === 3) return; /* este lançamento fica de fora do extrato: sobra no sistema */
+      var dt = i === 5 ? U.addDays(f.date, 1) : f.date; /* um crédito entra um dia depois */
+      rows.push([dt, (f.type === "receita" ? "PIX RECEBIDO " : "PAGTO ") + f.description.toUpperCase().replace(/\s·\s/g, " "), (f.type === "despesa" ? -f.amount : f.amount)]);
+    });
+    rows.push([t, "TARIFA PACOTE SERVICOS", -39.9]); rows.push([t, "PIX RECEBIDO PARTICULAR SEM IDENTIFICACAO", 150]);
+    rows.sort(function (a, b) { return a[0].localeCompare(b[0]); });
+    return "Data;Descrição;Valor\r\n" + rows.map(function (r) { return r[0].split("-").reverse().join("/") + ";" + r[1] + ";" + String(r[2].toFixed(2)).replace(".", ","); }).join("\r\n") + "\r\n";
+  }
+  function seedClosings(d, t, rnd) {
+    var lim = U.addDays(t, -4), days = {};
+    d.fin.forEach(function (f) { if (f.date <= lim) days[f.date] = 1; });
+    Object.keys(days).sort().forEach(function (dt, i) {
+      var list = d.fin.filter(function (f) { return f.date === dt; }), tt = totalsOf(list), short = rnd() < 0.07, counted = short ? r2(tt.cash_expected - 5) : tt.cash_expected;
+      d.closings.push({ id: uid(), date: dt, auto: false, closed_at: new Date(dt + "T18:" + (10 + Math.floor(rnd() * 40)) + ":00").toISOString(), closed_by: "Mariana Lopes (exemplo)", totals: tt, cash_expected: tt.cash_expected, cash_counted: counted, cash_diff: r2(counted - tt.cash_expected), notes: short ? "Diferença de R$ 5,00 no troco." : "", conferred: false, conferred_at: "", conferred_by: "", conferred_note: "" });
+      var q = rnd(); if (q < 0.6 || q > 0.96) { var bo = tt.bank_out, bi = q > 0.96 ? r2(tt.bank_in - 12.5) : tt.bank_in; d.recon[dt] = Object.assign({ date: dt, mode: "manual", note: q > 0.96 ? "Tarifa bancária não lançada." : "", matched: 0, only_stmt: 0, only_sys: 0, file: "", by: "Mariana Lopes (exemplo)", at: new Date(dt + "T18:30:00").toISOString() }, reconFor(dt, bi, bo)); }
+    });
   }
   function reset() { db = null; store.del(KEY); load(); }
 
@@ -251,6 +400,8 @@
     rooms: rooms, saveRoom: saveRoom, partners: partners, savePartner: savePartner,
     conflicts: conflicts, bookingsBetween: bookingsBetween, addBookings: addBookings, cancelBooking: cancelBooking, apptsOn: apptsOn,
     CAT_IN: CAT_IN, CAT_OUT: CAT_OUT, METHODS: METHODS, ensureFinance: ensureFinance, paymentOf: paymentOf, savePayment: savePayment, markPaid: markPaid, finBetween: finBetween, saveFin: saveFin, delFin: delFin,
+    dayTotals: dayTotals, totalsOf: totalsOf, closingOf: closingOf, listClosings: listClosings, closeDay: closeDay, reopenDay: reopenDay, autoClose: autoClose, pendingReviews: pendingReviews, confer: confer,
+    reconOf: reconOf, reconList: reconList, saveRecon: saveRecon, matchStatement: matchStatement, applyStatement: applyStatement, sampleStatement: sampleStatement, closeLogOf: function () { return clone(load().closing_log); },
     mins: mins, hhmm: hhmm, reset: reset, norm: norm
   };
 })();

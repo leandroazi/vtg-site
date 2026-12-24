@@ -95,7 +95,7 @@
       h("p", null, "Aqui você acompanha as suas consultas, acessa exames e laudos e envia os exames que já tem."));
     if (A.mode === "demo") {
       card.appendChild(h("div", { class: "demo-banner", style: "margin:18px 0 0" }, icon("alert-triangle"),
-        h("p", null, h("strong", null, "Modo demonstração."), " Use o ", h("span", { class: "nw" }, "e-mail"), " ", h("b", null, "marina.exemplo@exemplo.com"), " e o código ", h("b", null, "123456"), ". Os dados são fictícios.")));
+        h("p", null, h("strong", null, "Modo demonstração."), " Use o ", h("span", { class: "nw" }, "e-mail"), " ", h("b", null, "vanessa.exemplo@exemplo.com"), " e o código ", h("b", null, "123456"), ". Os dados são fictícios.")));
     }
     var holder = h("div");
     card.appendChild(holder);

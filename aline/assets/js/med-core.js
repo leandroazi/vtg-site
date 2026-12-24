@@ -134,11 +134,11 @@
   }
 
   /* ---------------- impressão ---------------- */
-  function printNode(node) {
+  function printNode(node, wait) {
     var box = document.getElementById("m-print"); if (!box) { box = h("div", { id: "m-print" }); document.body.appendChild(box); }
     box.innerHTML = ""; box.appendChild(node); document.body.classList.add("is-printing");
     var done = function () { document.body.classList.remove("is-printing"); box.innerHTML = ""; window.removeEventListener("afterprint", done); };
-    window.addEventListener("afterprint", done); setTimeout(function () { window.print(); }, 60);
+    window.addEventListener("afterprint", done); setTimeout(function () { window.print(); }, wait || 60);
   }
   function download(name, text, mime) {
     var a = h("a", { href: URL.createObjectURL(new Blob([text], { type: mime || "text/plain;charset=utf-8" })), download: name }); document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
@@ -181,10 +181,27 @@
     main.innerHTML = ""; main.appendChild(h("p", { class: "m-loading" }, "Carregando…")); main.scrollTop = 0; window.scrollTo(0, 0);
     var view = Med.views[r.id]; if (!view) { main.innerHTML = ""; main.appendChild(empty("Esta área está em preparação.")); return; }
     var token = {}; route.token = token;
-    Promise.resolve().then(function () { return Med.can("finance") ? D.ensureFinance() : null; }).then(function () { return view(r, token); }).then(function (node) {
+    Promise.resolve().then(function () { return Med.can("finance") ? D.ensureFinance().then(function () { Med.autoCloseCheck(); }) : null; }).then(function () { return view(r, token); }).then(function (node) {
       if (route.token !== token) return; main.innerHTML = ""; if (node) main.appendChild(node); main.focus({ preventScroll: true });
     }).catch(function (e) { if (window.console && !(e && e.pt)) console.error("Área médica:", e); if (route.token !== token) return; main.innerHTML = ""; main.appendChild(empty((e && (e.pt || U.errMsg(e))) || "Não foi possível carregar.", "alert-triangle")); });
   }
+  /* fechamento automático da meia-noite: cria os fechamentos que faltam e avisa a médica titular */
+  var pendingToast = false;
+  Med.autoCloseCheck = function () {
+    if (!Med.user || !Med.can("finance")) return [];
+    var made = D.autoClose(), pend = D.pendingReviews().length;
+    if (Med.profile() === "titular" && pend && (made.length || !pendingToast)) {
+      pendingToast = true;
+      Med.toast(made.length ? "O caixa de " + made.map(function (c) { return U.fmtShort(c.date).slice(0, 5); }).join(", ") + " foi encerrado automaticamente por falta de fechamento manual. Confira." : Med.plural(pend, "fechamento automático aguarda", "fechamentos automáticos aguardam") + " a sua conferência.");
+    }
+    Med.navBadge("financeiro", Med.profile() === "titular" ? pend : 0);
+    return made;
+  };
+  Med.navBadge = function (id, n) {
+    var a = navEl && navEl.querySelector('a[data-id="' + id + '"]'); if (!a) return;
+    var b = a.querySelector(".m-nav__badge"); if (b) b.remove();
+    if (n > 0) a.appendChild(h("span", { class: "m-nav__badge", title: "Fechamento de caixa aguardando conferência" }, String(n)));
+  };
   Med.refresh = route;
   Med.stale = function (token) { return route.token !== token; };
 

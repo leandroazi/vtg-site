@@ -227,15 +227,15 @@
       }
       var fut = nextDays(today, 1, 8), past = nextDays(today, -1, 6);
       var pats = [
-        ["Marina Duarte Pinheiro", "1987-03-14", "71900000001", "marina.exemplo@exemplo.com", "Salvador"],
-        ["Carlos Eduardo Lima", "1975-11-02", "71900000002", "carlos.exemplo@exemplo.com", "Lauro de Freitas"],
-        ["Fernanda Rocha Almeida", "1992-07-21", "71900000003", "fernanda.exemplo@exemplo.com", "Salvador"],
-        ["Paulo Henrique Matos", "1968-01-30", "71900000004", "paulo.exemplo@exemplo.com", "Camaçari"],
-        ["Juliana Prado Santana", "1999-09-09", "71900000005", "juliana.exemplo@exemplo.com", "Salvador"],
-        ["Roberto Nascimento", "1981-05-18", "71900000006", "roberto.exemplo@exemplo.com", "São Paulo"],
-        ["Camila Teixeira Borges", "1990-12-25", "71900000007", "camila.exemplo@exemplo.com", "Salvador"],
-        ["Lucas Andrade Freitas", "1985-06-02", "71900000008", "lucas.exemplo@exemplo.com", "Salvador"],
-        ["Beatriz Moura Campos", "1996-02-17", "71900000009", "beatriz.exemplo@exemplo.com", "Salvador"],
+        ["Vanessa Souza", "1987-03-14", "71900000001", "vanessa.exemplo@exemplo.com", "Salvador"],
+        ["Marcelo Souto", "1975-11-02", "71900000002", "marcelo.exemplo@exemplo.com", "Lauro de Freitas"],
+        ["Luísa Azi", "1992-07-21", "71900000003", "luisa.exemplo@exemplo.com", "Salvador"],
+        ["Rivaldo Francisco", "1968-01-30", "71900000004", "rivaldo.exemplo@exemplo.com", "Camaçari"],
+        ["Fabrícia Oliveira", "1999-09-09", "71900000005", "fabricia.exemplo@exemplo.com", "Salvador"],
+        ["Rivaldo Júnior", "1981-05-18", "71900000006", "rivaldojr.exemplo@exemplo.com", "São Paulo"],
+        ["Ednalucia Alves", "1990-12-25", "71900000007", "ednalucia.exemplo@exemplo.com", "Salvador"],
+        ["Fábio Buracica", "1985-06-02", "71900000008", "fabio.exemplo@exemplo.com", "Salvador"],
+        ["Leandro Azi", "1996-02-17", "71900000009", "leandro.exemplo@exemplo.com", "Salvador"],
         ["Antônio Carvalho Neto", "1959-10-11", "71900000010", "antonio.exemplo@exemplo.com", "Simões Filho"],
         ["Helena Vasconcelos", "1978-08-29", "71900000011", "helena.exemplo@exemplo.com", "Salvador"],
         ["Igor Ribeiro Santos", "2001-04-06", "71900000012", "igor.exemplo@exemplo.com", "Salvador"]
@@ -306,8 +306,8 @@
         { id: uid(), patient_id: P(1), body: "Azia diária, melhora parcial com medicação. Orientações dietéticas e reavaliação. (Anotação fictícia de demonstração.)", author_name: "Dra. Aline Souza", created_at: new Date(Date.now() - 86400000 * 9).toISOString() }
       ];
       function txt(t) { return "data:text/plain;charset=utf-8," + encodeURIComponent(t); }
-      var laudo = "LAUDO DE EXEMPLO (FICTÍCIO)\nTeste respiratório de hidrogênio, metano e sulfeto de hidrogênio.\nPaciente: Marina Duarte Pinheiro (dados fictícios).\nEste documento existe apenas para demonstrar o arquivo de laudos.";
-      var sangue = "RESULTADO DE EXEMPLO (FICTÍCIO)\nHemograma completo e ferritina.\nPaciente: Marina Duarte Pinheiro (dados fictícios).\nEste documento ainda não foi liberado ao paciente: só a equipe o vê.";
+      var laudo = "LAUDO DE EXEMPLO (FICTÍCIO)\nTeste respiratório de hidrogênio, metano e sulfeto de hidrogênio.\nPaciente: Vanessa Souza (dados fictícios).\nEste documento existe apenas para demonstrar o arquivo de laudos.";
+      var sangue = "RESULTADO DE EXEMPLO (FICTÍCIO)\nHemograma completo e ferritina.\nPaciente: Vanessa Souza (dados fictícios).\nEste documento ainda não foi liberado ao paciente: só a equipe o vê.";
       var orient = "ORIENTAÇÕES DE EXEMPLO (FICTÍCIAS)\nPreparo para o teste respiratório: jejum, dieta do dia anterior e cuidados com medicamentos, conforme combinado na consulta.\nTexto de demonstração.";
       function doc(i, title, kind, name, text, visible, days) {
         return { id: uid(), patient_id: P(i), title: title, kind: kind, file_name: name, mime: "text/plain", size: text.length, origin: "equipe", visible_to_patient: visible, created_at: new Date(Date.now() - 86400000 * days).toISOString(), created_by: "Dra. Aline Souza", data: txt(text) };
@@ -318,14 +318,14 @@
         doc(0, "Hemograma e ferritina (exemplo)", "Exame", "hemograma-exemplo.txt", sangue, false, 2)
       ];
       return {
-        v: 5, settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), blocked: [], patients: pats, appointments: ap, notes: notes, reports: reports, documents: docs,
+        v: 6, settings: JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), blocked: [], patients: pats, appointments: ap, notes: notes, reports: reports, documents: docs,
         audit: [{ id: uid(), at: new Date().toISOString(), actor_name: "Sistema", action: "demonstração iniciada", entity: "sistema", entity_id: "", detail: "Dados fictícios carregados." }]
       };
     }
     function load() {
       if (db) return db;
       try { var s = store.get(KEY); if (s) db = JSON.parse(s); } catch (e) { db = null; }
-      if (!db || db.v !== 5) { db = seed(); persist(); }
+      if (!db || db.v !== 6) { db = seed(); persist(); }
       return db;
     }
     function persist() { store.set(KEY, JSON.stringify(db)); }

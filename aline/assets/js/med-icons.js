@@ -29,6 +29,8 @@
     "download-csv": '<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 11l5 5 5-5M12 4v12"/>',
     "id-badge": '<rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="10" r="2"/><path d="M9 16h6"/>',
     "pill": '<path d="M4.5 12.5l8-8a4.2 4.2 0 0 1 6 6l-8 8a4.2 4.2 0 0 1-6-6zM8.5 8.5l6 6"/>',
+    "upload": '<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M12 16V4M7.5 8.5 12 4l4.5 4.5"/>',
+    "unlock": '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
     "hourglass": '<path d="M6.5 4h11M6.5 20h11M7 4v3a5 5 0 0 0 2 4l1 1-1 1a5 5 0 0 0-2 4v3M17 4v3a5 5 0 0 1-2 4l-1 1 1 1a5 5 0 0 1 2 4v3"/>'
   };
   Object.keys(add).forEach(function (k) { if (!I[k]) I[k] = add[k]; });
