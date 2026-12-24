@@ -218,7 +218,7 @@
       A.listPatients("").then(function (pats) {
         Med.dialog(edit ? "Remarcar consulta" : "Nova consulta", function (b, close) {
           var ps = Med.select([["", "Escolha o paciente"]].concat(pats.map(function (p) { return [p.id, p.name]; })), a.patient_id || ""); if (edit) ps.disabled = true;
-          var docs = D.doctors().filter(function (d) { return !myDoctor() || d.id === myDoctor(); });
+          var docs = D.doctors().filter(function (d) { return Med.profile() !== "parceiro" || d.id === myDoctor(); });
           var ds = Med.select(docs.map(function (d) { return [d.id, d.name]; }), a.doctor_id || myDoctor() || (docs[0] || {}).id);
           var dateI = Med.input({ type: "date", value: a.date || (cursor >= today ? cursor : today) }), timeI = Med.input({ type: "time", value: a.time || "08:30", step: "900" });
           var durS = Med.select([[30, "30 min"], [45, "45 min"], [60, "60 min"]], a.duration || 45), unitS = Med.select(U.UNITS.map(function (u) { return [u.id, u.label + (u.modality === "online" ? "" : " · presencial")]; }), U.apptUnit(a.id ? a : { unit: "salvador" }));

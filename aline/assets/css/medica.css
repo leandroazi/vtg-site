@@ -216,6 +216,9 @@ a.m-pt--link:hover b { text-decoration-color: currentColor; }
 .m-timeline li { position: relative; }
 .m-timeline li::before { content: ""; position: absolute; left: -25px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--m-teal); border: 3px solid #fff; }
 .m-timeline small { color: var(--m-mute); font-size: 12.5px; font-weight: 600; }
+.m-btnrow { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+.m-laudo { min-height: 46vh; font-family: var(--f-body); line-height: 1.55; }
+.m-laudo__opts { display: flex; flex-wrap: wrap; gap: 4px 22px; }
 .m-compose { display: grid; gap: 10px; justify-items: start; }
 .m-compose textarea { width: 100%; }
 .m-upload { display: grid; gap: 14px; justify-items: start; }
@@ -370,6 +373,7 @@ button.m-ev--room { cursor: pointer; }
 .m-sheet__val { text-align: center; font: 400 1.8rem var(--f-display); }
 .m-sheet__pt { font-size: 14.5px; }
 .m-sheet__body { display: grid; gap: 2px; font-size: 15px; line-height: 1.65; min-height: 120px; }
+.m-sheet__h { font-weight: 700; font-size: 13px; letter-spacing: .08em; color: #3C4B4F; margin-top: 12px !important; }
 .m-sheet__date { text-align: right; font-size: 14px; }
 .m-sheet__sign { display: grid; justify-items: center; margin-top: 30px; gap: 2px; }
 .m-sheet__sign i { width: min(280px, 70%); border-top: 1px solid #1E1A17; margin-bottom: 4px; }

@@ -359,7 +359,9 @@
     }
     function isDocU(u) { return !!u && (u.role === "medico" || u.role === "medica"); }
     function docIdOf(u) { return u.doctor_id || "dr-aline"; }
-    function ownsPatient(u, p) { return !isDocU(u) || (p.doctor_id || "dr-aline") === docIdOf(u); }
+    /* a médica titular (responsável pelo consultório) enxerga todos; médicos parceiros, só os próprios */
+    function restricted(u) { return isDocU(u) && !u.admin; }
+    function ownsPatient(u, p) { return !restricted(u) || (p.doctor_id || "dr-aline") === docIdOf(u); }
     function patientById(id) { return load().patients.filter(function (x) { return x.id === id; })[0]; }
     function needResponsible(pid) {
       var u = need(); if (!isDocU(u)) throw fail("unauthorized");
@@ -412,7 +414,7 @@
           return load().appointments.filter(function (a) {
             var dd = a.doctor_id || "dr-aline";
             return (!f.from || a.date >= f.from) && (!f.to || a.date <= f.to) && (!f.status || a.status === f.status) && (!f.patient_id || a.patient_id === f.patient_id)
-              && (!f.doctor_id || dd === f.doctor_id) && (!isDocU(u) || dd === docIdOf(u));
+              && (!f.doctor_id || dd === f.doctor_id) && (!restricted(u) || dd === docIdOf(u));
           }).sort(function (a, b) { return (a.date + a.time).localeCompare(b.date + b.time); }).map(withPatient);
         });
       },
@@ -420,7 +422,7 @@
         return guard(function () {
           var u = need(), a = load().appointments.filter(function (x) { return x.id === id; })[0]; if (!a) throw fail("not_found");
           var cur = a.doctor_id || "dr-aline";
-          if (isDocU(u) && cur !== docIdOf(u)) throw fail("unauthorized");
+          if (restricted(u) && cur !== docIdOf(u)) throw fail("unauthorized");
           var doc = patch.doctor_id || cur;
           if (patch.date || patch.time || patch.doctor_id) {
             if (!slotFree(patch.date || a.date, patch.time || a.time, id, doc)) throw fail("slot_unavailable");
@@ -428,13 +430,13 @@
           if (patch.status && LIVE.indexOf(patch.status) > -1 && LIVE.indexOf(a.status) < 0 && !slotFree(a.date, a.time, id, doc)) throw fail("slot_unavailable");
           var now = new Date().toISOString();
           if (patch.status === "atendimento") {
-            if (!isDocU(u)) throw fail("unauthorized");
+            if (!isDocU(u) || cur !== docIdOf(u)) throw fail("unauthorized");
             if (load().appointments.some(function (x) { return x.id !== id && x.status === "atendimento" && (x.doctor_id || "dr-aline") === cur; })) throw fail("attendance_open");
             if (!a.checked_in_at) a.checked_in_at = now;
             a.started_at = now; a.ended_at = null;
           }
           if (patch.status === "aguardando" && !a.checked_in_at) a.checked_in_at = now;
-          if (patch.status === "realizada" && a.started_at && !a.ended_at) { if (!isDocU(u)) throw fail("unauthorized"); a.ended_at = now; }
+          if (patch.status === "realizada" && a.started_at && !a.ended_at) { if (!isDocU(u) || cur !== docIdOf(u)) throw fail("unauthorized"); a.ended_at = now; }
           ["status", "date", "time", "unit", "reason", "doctor_id", "room_id", "duration"].forEach(function (k) { if (patch[k] != null) a[k] = patch[k]; });
           if (patch.unit && unitOf(patch.unit)) a.modality = unitOf(patch.unit).modality;
           log("consulta atualizada", "consulta", id, (patch.status ? "status: " + patch.status : "dados alterados"));
@@ -445,7 +447,7 @@
         return guard(function () {
           var u = need(), pat = patientById(p.patient_id); if (!pat) throw fail("not_found");
           var doc = p.doctor_id || (isDocU(u) ? docIdOf(u) : (pat.doctor_id || "dr-aline"));
-          if (isDocU(u) && (doc !== docIdOf(u) || !ownsPatient(u, pat))) throw fail("unauthorized");
+          if (restricted(u) && (doc !== docIdOf(u) || !ownsPatient(u, pat))) throw fail("unauthorized");
           if (!slotFree(p.date, p.time, null, doc)) throw fail("slot_unavailable");
           var a = { id: uid(), protocol: protocol(), patient_id: p.patient_id, date: p.date, time: p.time, modality: (unitOf(p.unit) || unitOf("salvador")).modality, unit: unitOf(p.unit) ? p.unit : "salvador", status: p.status || "confirmada", doctor_id: doc, room_id: p.room_id || "", duration: p.duration || 45, reason: p.reason || "", quiz_summary: "", first_visit: p.first_visit != null ? !!p.first_visit : false, created_at: new Date().toISOString() };
           load().appointments.push(a); log("consulta criada pela equipe", "consulta", a.id, a.protocol); persist(); return withPatient(a);

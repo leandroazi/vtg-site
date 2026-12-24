@@ -2,13 +2,13 @@
 (function () {
   "use strict";
   var Med = window.Med, h = Med.h, icon = Med.icon, btn = Med.btn, A = Med.A, U = Med.U, D = Med.D;
-  var DOC_KINDS = ["Relatório médico", "Atestado médico", "Receita", "Pedido de exames", "Declaração de comparecimento"];
+  var DOC_KINDS = ["Laudo médico", "Relatório médico", "Atestado médico", "Receita", "Pedido de exames", "Declaração de comparecimento"];
   var FILE_KINDS = ["Laudo", "Resultado de exame", "Teste respiratório", "Orientações", "Outro"];
 
   function age(p) { var a = U.ageFrom(p.birth_date); return a == null ? "—" : a + " anos"; }
   function ms(a, k1, k2) { var x = Date.parse(a[k1]), y = Date.parse(a[k2]); return (isFinite(x) && isFinite(y) && y > x) ? y - x : null; }
   function docOf(p) { return p.doctor_id || "dr-aline"; }
-  function mineOf(p) { return Med.user.role !== "medico" || docOf(p) === Med.user.doctor_id; }
+  function mineOf(p) { return Med.user.role !== "medico" || Med.user.admin || docOf(p) === Med.user.doctor_id; }
   function payerLabel(p) { return p.payer === "convenio" ? "Convênio" + (p.insurance ? " · " + p.insurance : "") : "Particular"; }
 
   /* ---------------- lista ---------------- */
@@ -29,7 +29,7 @@
     }
     function load() { return A.listPatients(q).then(function (r) { if (Med.stale(token)) return; pats = r; draw(); }).catch(Med.err); }
     var t = null; searchI.addEventListener("input", function () { clearTimeout(t); t = setTimeout(function () { q = searchI.value; load(); }, 200); });
-    root.appendChild(Med.pageHead("Pacientes", Med.user.role === "medico" ? "Seus pacientes. Os demais são acessados apenas pelo médico responsável." : "Cadastro de todos os pacientes. O prontuário é restrito ao médico responsável.", btn("Novo paciente", { cls: "m-btn--primary", icon: "user-plus", onclick: function () { patientForm(null, function (p) { Med.go("pacientes/" + p.id); }); } })));
+    root.appendChild(Med.pageHead("Pacientes", Med.profile() === "parceiro" ? "Seus pacientes. Os demais são acessados apenas pelo médico responsável." : (Med.profile() === "titular" ? "Todos os pacientes do consultório. Cada abertura de ficha e de prontuário fica registrada." : "Cadastro de todos os pacientes. O prontuário é restrito ao médico responsável."), btn("Novo paciente", { cls: "m-btn--primary", icon: "user-plus", onclick: function () { patientForm(null, function (p) { Med.go("pacientes/" + p.id); }); } })));
     root.appendChild(h("div", { class: "m-filters" }, searchI, Med.seg([["", "Todos"], ["particular", "Particular"], ["convenio", "Convênio"]], "", function (v) { payer = v; draw(); })));
     root.appendChild(wrap);
     return load().then(function () { return root; });
@@ -40,7 +40,7 @@
     var edit = !!p; p = p || {};
     Med.dialog(edit ? "Dados do paciente" : "Novo paciente", function (b, close) {
       var name = Med.input({ value: p.name || "", maxlength: 120 }), birth = Med.input({ type: "date", value: p.birth_date || "" }), wa = Med.input({ value: p.whatsapp ? U.fmtPhone(p.whatsapp) : "", placeholder: "(71) 90000-0000", inputmode: "tel" }), em = Med.input({ type: "email", value: p.email || "" }), cpf = Med.input({ value: p.cpf || "", maxlength: 14, inputmode: "numeric" }), city = Med.input({ value: p.city || "" });
-      var docs = D.doctors().filter(function (d) { return Med.user.role !== "medico" || d.id === Med.user.doctor_id; });
+      var docs = D.doctors().filter(function (d) { return Med.profile() !== "parceiro" || d.id === Med.user.doctor_id; });
       var resp = Med.select(docs.map(function (d) { return [d.id, d.name]; }), p.doctor_id || (Med.user.role === "medico" ? Med.user.doctor_id : (docs[0] || {}).id));
       var payer = Med.select([["particular", "Particular"], ["convenio", "Convênio"]], p.payer || "particular"), ins = Med.input({ value: p.insurance || "", placeholder: "Nome do convênio" }), note = Med.textarea({ rows: 3, value: p.admin_notes || "", placeholder: "Observações administrativas (não clínicas)" });
       var coi = Med.field("Convênio", ins); coi.hidden = payer.value !== "convenio"; payer.addEventListener("change", function () { coi.hidden = payer.value !== "convenio"; });
@@ -122,8 +122,85 @@
         Med.card("Evolução clínica", h("div", null, h("div", { class: "m-compose" }, ta, btn("Registrar evolução", { cls: "m-btn--primary m-btn--xs", icon: "plus", onclick: function () {
           A.addNote(p.id, ta.value).then(function (n) { notes.unshift(n); ta.value = ""; drawNotes(); Med.toast("Evolução registrada."); }).catch(function (e) { Med.toast(e && e.code === "invalid_note" ? "Escreva a anotação antes de registrar." : (e.pt || U.errMsg(e)), "err"); });
         } })), noteBox), { sub: "Os registros não podem ser editados nem apagados. Cada acesso fica gravado." }),
-        Med.card("Relatórios e documentos médicos", h("div", null, btn("Novo documento", { cls: "m-btn--xs m-btn--primary", icon: "file-text", onclick: function () { docForm(p, function (r) { reps.unshift(r); drawReps(); showDoc(p, r); }); } }), repBox), { sub: "Relatório, atestado, receita, pedido de exames e declaração." })));
+        Med.card("Relatórios e documentos médicos", h("div", null, h("div", { class: "m-btnrow" }, btn("Gerar laudo a partir da ficha", { cls: "m-btn--xs m-btn--primary", icon: "file-certificate", onclick: function () { laudoForm(p, notes, function (r) { reps.unshift(r); drawReps(); showDoc(p, r); }); } }), btn("Novo documento", { cls: "m-btn--xs", icon: "file-text", onclick: function () { docForm(p, function (r) { reps.unshift(r); drawReps(); showDoc(p, r); }); } })), repBox), { sub: "O laudo é montado com os dados da ficha e fica aberto para você revisar e editar. Também há relatório, atestado, receita, pedido de exames e declaração." })));
     });
+  }
+  /* ---------------- laudo médico montado a partir da ficha ---------------- */
+  /* Reúne apenas o que já consta na ficha (motivo, atendimentos, evolução e exames anexados). Conclusão e conduta ficam em branco para o médico. */
+  function trimDot(t) { return String(t || "").trim().replace(/[.\s]+$/, ""); }
+  function composeLaudo(p, o, d) {
+    var L = [], today = U.todayISO(), appts = d.appts.filter(function (a) { return a.status !== "cancelada" && a.status !== "faltou"; });
+    var done = appts.filter(function (a) { return a.status === "realizada"; }).sort(function (a, b) { return (a.date + a.time).localeCompare(b.date + b.time); });
+    function sec(t) { if (L.length) L.push(""); L.push(t); }
+    var newest = function (list) { return list.slice().sort(function (a, b) { return (b.date + b.time).localeCompare(a.date + a.time); })[0]; };
+    /* o nome do paciente já vai no cabeçalho da folha; aqui entram só idade e finalidade */
+    if (p.birth_date || trimDot(o.finalidade)) {
+      sec("IDENTIFICAÇÃO");
+      if (p.birth_date) L.push("Data de nascimento: " + U.fmtShort(p.birth_date) + " (" + age(p) + ").");
+      if (trimDot(o.finalidade)) L.push("Finalidade: " + trimDot(o.finalidade) + ".");
+    }
+    if (o.motivo) {
+      sec("MOTIVO DO ATENDIMENTO");
+      var past = appts.filter(function (a) { return a.date <= today; });
+      var r = newest(past.filter(function (a) { return a.reason; })), q = newest(past.filter(function (a) { return a.quiz_summary; }));
+      if (r) L.push("Motivo informado em " + U.fmtShort(r.date) + ": " + trimDot(r.reason) + ".");
+      if (q) { L.push("Mapa de sintomas respondido pelo paciente:"); String(q.quiz_summary).split("\n").forEach(function (ln) { if (ln.trim()) L.push(ln.trim()); }); }
+      if (!r && !q) L.push("[Sem motivo registrado na ficha. Preencher.]");
+    }
+    if (o.historico) {
+      sec("ATENDIMENTOS");
+      if (!done.length) L.push("Nenhuma consulta realizada registrada na ficha.");
+      else {
+        L.push(Med.plural(done.length, "consulta realizada", "consultas realizadas") + ", a primeira em " + U.fmtShort(done[0].date) + (done.length > 1 ? " e a mais recente em " + U.fmtShort(done[done.length - 1].date) : "") + ".");
+        done.slice(-5).forEach(function (a) { var un = U.unitOf(U.apptUnit(a)) || {}; L.push("- " + U.fmtShort(a.date) + ": " + (un.modality === "online" ? "consulta online" : "consulta presencial" + (un.label ? " em " + un.label : "")) + "."); });
+      }
+    }
+    if (o.evolucao) {
+      sec("EVOLUÇÃO CLÍNICA REGISTRADA");
+      var ns = d.notes.slice().sort(function (a, b) { return a.created_at.localeCompare(b.created_at); }).slice(-o.n);
+      if (!ns.length) L.push("Nenhuma anotação de evolução registrada na ficha.");
+      ns.forEach(function (n) { L.push(U.fmtShort(n.created_at.slice(0, 10)) + ": " + String(n.body).trim()); });
+    }
+    if (o.exames) {
+      sec("EXAMES E DOCUMENTOS ANEXADOS");
+      var ds = d.docs.slice().sort(function (a, b) { return a.created_at.localeCompare(b.created_at); });
+      if (!ds.length) L.push("Nenhum exame ou laudo anexado à ficha.");
+      ds.forEach(function (x) { L.push("- " + x.title + " (" + x.kind + "), anexado em " + U.fmtShort(x.created_at.slice(0, 10)) + "."); });
+    }
+    sec("CONCLUSÃO E DIAGNÓSTICO"); L.push("[A preencher pelo médico.]");
+    sec("CONDUTA E ORIENTAÇÕES"); L.push("[A preencher pelo médico.]");
+    return L.join("\n");
+  }
+  function laudoForm(p, notes, done) {
+    Promise.all([A.listAppointments({ patient_id: p.id }), A.listDocuments(p.id)]).then(function (res) {
+      var data = { appts: res[0], docs: res[1], notes: notes };
+      Med.dialog("Gerar laudo médico", function (b, close) {
+        var o = { motivo: true, historico: true, evolucao: true, exames: true, n: 3, finalidade: "" }, dirty = false, ta = Med.textarea({ rows: 17 });
+        ta.className = "m-laudo"; ta.addEventListener("input", function () { dirty = true; });
+        function regen() { ta.value = composeLaudo(p, o, data); dirty = false; }
+        /* mudar uma opção refaz o rascunho; se o texto já foi editado, pede confirmação antes de substituir */
+        function guarded(el, key, read) {
+          el.addEventListener("change", function () {
+            var next = read(), prev = o[key];
+            if (!dirty) { o[key] = next; regen(); return; }
+            if (el.type === "checkbox") el.checked = prev; else el.value = prev;
+            Med.confirm("Refazer o rascunho?", "As suas edições neste texto serão substituídas.", function () { o[key] = next; if (el.type === "checkbox") el.checked = next; else el.value = next; regen(); }, "Refazer");
+          });
+        }
+        function check(key, label) { var c = h("input", { type: "checkbox", checked: true }); guarded(c, key, function () { return c.checked; }); return h("label", { class: "m-check" }, c, label); }
+        var nSel = Med.select([[1, "a última"], [2, "as 2 últimas"], [3, "as 3 últimas"], [5, "as 5 últimas"], [10, "as 10 últimas"]], 3); guarded(nSel, "n", function () { return +nSel.value; });
+        var fin = Med.input({ placeholder: "Ex.: apresentação ao plano de saúde (opcional)", maxlength: 120 }); guarded(fin, "finalidade", function () { return fin.value; });
+        b.appendChild(h("p", { class: "m-note m-note--flat" }, icon("info"), "Rascunho montado só com o que já consta na ficha de " + p.name + ". Nada foi acrescentado. Revise, edite como achar necessário e preencha os trechos entre colchetes antes de emitir."));
+        b.appendChild(h("div", { class: "m-laudo__opts" }, check("motivo", "Motivo e sintomas"), check("historico", "Atendimentos"), check("evolucao", "Evolução clínica"), check("exames", "Exames anexados")));
+        b.appendChild(h("div", { class: "m-form2" }, Med.field("Quantas anotações de evolução incluir", nSel), Med.field("Finalidade", fin)));
+        regen(); b.appendChild(Med.field("Texto do laudo (editável)", ta));
+        b.appendChild(h("div", { class: "m-modal__actions" }, btn("Cancelar", { onclick: close }), btn("Emitir laudo", { cls: "m-btn--primary", icon: "check", onclick: function () {
+          var text = ta.value.trim(); if (!text) { Med.toast("O laudo está vazio.", "err"); return; }
+          function emit() { A.addReport(p.id, { kind: "Laudo médico", title: "Laudo médico", body: text }).then(function (r) { close(); Med.toast("Laudo emitido."); done(r); }).catch(function (e) { Med.toast((e && (e.pt || U.errMsg(e))) || "Não foi possível emitir.", "err"); }); }
+          if (/\[[^\]]*preencher[^\]]*\]/i.test(text)) Med.confirm("Ainda há trechos a preencher", "O laudo tem campos entre colchetes sem preenchimento. Emitir assim mesmo?", emit, "Emitir assim mesmo"); else emit();
+        } })));
+      }, { wide: true });
+    }).catch(Med.err);
   }
   function docForm(p, done) {
     A.listAppointments({ patient_id: p.id }).then(function (list) {
@@ -134,6 +211,7 @@
           var k = kind.value, today = U.fmtLong(U.todayISO()), who = p.name, d1 = last ? U.fmtLong(last.date) : today;
           title.value = k === "Relatório médico" ? "Relatório médico" : k;
           text.value = ({
+            "Laudo médico": "Laudo médico referente a " + who + ".\n\n",
             "Relatório médico": "Relatório referente a " + who + ".\n\n",
             "Atestado médico": "Atesto, para os devidos fins, que " + who + " esteve sob cuidados médicos em " + today + ", necessitando de ____ dia(s) de afastamento de suas atividades.\n",
             "Receita": "Uso: \n\n1) \n\n2) \n",
@@ -152,7 +230,7 @@
   function sheet(p, r) {
     var u = Med.user, rqe = (u.admin && u.doctor_id === "dr-aline") ? " · RQE 17558" : "";
     return h("article", { class: "m-sheet" }, h("header", null, h("b", null, r.author_name), h("span", null, (/^Dra\./.test(r.author_name) ? "Médica" : "Médico") + (r.author_crm ? " · " + r.author_crm : "") + (r.author_name === Med.user.name ? rqe : ""))),
-      h("h2", null, r.title.toUpperCase()), h("p", { class: "m-sheet__pt" }, "Paciente: ", h("b", null, p.name)), h("div", { class: "m-sheet__body" }, r.body.split("\n").map(function (l) { return h("p", null, l || "\u00a0"); })),
+      h("h2", null, r.title.toUpperCase()), h("p", { class: "m-sheet__pt" }, "Paciente: ", h("b", null, p.name)), h("div", { class: "m-sheet__body" }, r.body.split("\n").map(function (l) { return /^[A-ZÀ-Ú][A-ZÀ-Ú0-9 ,\/\-–]{3,}$/.test(l) ? h("p", { class: "m-sheet__h" }, l) : h("p", null, l || "\u00a0"); })),
       h("p", { class: "m-sheet__date" }, "Salvador, " + U.fmtLong(r.created_at.slice(0, 10)) + "."), h("div", { class: "m-sheet__sign" }, h("i"), h("span", null, r.author_name), h("small", null, r.author_crm || "")));
   }
   function showDoc(p, r) {

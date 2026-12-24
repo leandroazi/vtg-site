@@ -161,7 +161,7 @@
   Med.isDoctor = function () { return !!Med.user && Med.user.role === "medico"; };
   Med.can = function (what) {
     var p = Med.profile();
-    return ({ clinical: p === "titular" || p === "parceiro", attend: p === "titular" || p === "parceiro", finance: p === "titular" || p === "secretaria", team: p === "titular", allDoctors: p === "secretaria" })[what] || false;
+    return ({ clinical: p === "titular" || p === "parceiro", attend: p === "titular" || p === "parceiro", finance: p === "titular" || p === "secretaria", team: p === "titular", allDoctors: p !== "parceiro" })[what] || false;
   };
   Med.tick = function (fn, ms) { Med.tickers.push(setInterval(fn, ms || 1000)); };
   function clearTickers() { Med.tickers.forEach(clearInterval); Med.tickers = []; }
