@@ -1,10 +1,24 @@
-/* Área médica · campo de data próprio.
+/* Campo de data próprio (Área médica e formulário de agendamento do site).
    Digita-se dd/mm/aaaa (a barra entra sozinha) ou escolhe-se no calendário. Substitui o seletor nativo do
    navegador, que varia entre Chrome, Safari e Firefox. O campo devolve .value em AAAA-MM-DD, como o nativo,
    e dispara "change" quando uma data válida é escolhida ou digitada por inteiro. */
 (function () {
   "use strict";
-  var Med = window.Med, h = Med.h, icon = Med.icon, U = Med.U;
+  var Med = window.Med = window.Med || {}, U = Med.U || (window.AlineAPI && window.AlineAPI.util);
+  /* fora da Área médica não há Med.h nem Med.icon: usa versões mínimas daqui */
+  function add(el, c) { if (c == null || c === false) return; if (Array.isArray(c)) { c.forEach(function (x) { add(el, x); }); return; } el.appendChild(c.nodeType ? c : document.createTextNode(String(c))); }
+  var h = Med.h || function (tag, attrs) {
+    var el = document.createElement(tag), k, v;
+    if (attrs) for (k in attrs) { v = attrs[k]; if (v == null || v === false) continue; if (k === "class") el.className = v; else if (k.slice(0, 2) === "on" && typeof v === "function") el.addEventListener(k.slice(2), v); else if (v === true) el.setAttribute(k, ""); else el.setAttribute(k, v); }
+    for (var i = 2; i < arguments.length; i++) add(el, arguments[i]);
+    return el;
+  };
+  var PATHS = { "calendar-event": '<path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M16 3v4M8 3v4M4 11h16M8 15h2v2H8z"/>', "chevron-left": '<path d="M15 6l-6 6l6 6"/>', "chevron-right": '<path d="M9 6l6 6l-6 6"/>' };
+  var icon = Med.icon || function (name) {
+    var s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.6"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round");
+    s.setAttribute("aria-hidden", "true"); s.setAttribute("focusable", "false"); s.setAttribute("class", "m-ico"); s.innerHTML = PATHS[name] || ""; return s;
+  };
   var MESES = U.MONTHS, DOW = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
   var cur = null; /* seletor aberto */
 
@@ -22,7 +36,7 @@
   function dateField(o) {
     o = o || {};
     var val = "", min = o.min || "", max = o.max || "";
-    var inp = h("input", { type: "text", inputmode: "numeric", placeholder: "dd/mm/aaaa", maxlength: "10", autocomplete: "off", class: o.cls, name: o.name, "aria-haspopup": "dialog", "aria-expanded": "false" });
+    var inp = h("input", { type: "text", inputmode: "numeric", placeholder: "dd/mm/aaaa", maxlength: "10", autocomplete: "off", class: o.cls, name: o.name, id: o.id, "aria-haspopup": "dialog", "aria-expanded": "false" });
     var btn = h("button", { type: "button", class: "m-date__btn", "aria-label": "Abrir o calendário", title: "Abrir o calendário" }, icon("calendar-event"));
     var box = h("div", { class: "m-date__box" }, inp, btn), err = h("small", { class: "m-date__err", role: "alert", hidden: true });
     var el = h("div", { class: "m-date" }, box, err);
@@ -80,7 +94,7 @@
     var today = U.todayISO(), v = inst.val(), base = v || today, min = inst.min(), max = inst.max();
     if (!v) { if (max && base > max) base = max; if (min && base < min) base = min; }
     var p = /^(\d{4})-(\d{2})/.exec(base);
-    var s = cur = { inst: inst, view: (!v && inst.birth) ? "years" : "days", y: +p[1], m: +p[2] - 1, page: 0, focus: "", pop: h("div", { class: "m-cal", role: "dialog", "aria-label": "Escolher data" }), timer: 0 };
+    var s = cur = { inst: inst, view: (!v && inst.birth) ? "years" : "days", y: +p[1], m: +p[2] - 1, page: 0, focus: "", pop: h("div", { class: "m-dp", role: "dialog", "aria-label": "Escolher data" }), timer: 0 };
     s.page = s.y - (s.y % 12);
     document.body.appendChild(s.pop);
     inst.btn.setAttribute("aria-expanded", "true"); inst.inp.setAttribute("aria-expanded", "true");
@@ -126,7 +140,7 @@
   }
 
   function navBtn(dir, dis, fn, label) {
-    return h("button", { type: "button", class: "m-cal__nav", "aria-label": label, disabled: dis, onclick: fn }, icon(dir < 0 ? "chevron-left" : "chevron-right"));
+    return h("button", { type: "button", class: "m-dp__nav", "aria-label": label, disabled: dis, onclick: fn }, icon(dir < 0 ? "chevron-left" : "chevron-right"));
   }
   function render() {
     var s = cur; if (!s) return;
@@ -141,16 +155,16 @@
       var first = new Date(Date.UTC(s.y, s.m, 1)).getUTCDay(), n = lastDay(s.y, s.m), ms = isoOf(s.y, s.m, 1), me = isoOf(s.y, s.m, n), tab = s.focus;
       if (!tab || tab < ms || tab > me) tab = (val >= ms && val <= me && val) ? val : (today >= ms && today <= me ? today : "");
       if (!tab) for (var q = 1; q <= n; q++) { var c = isoOf(s.y, s.m, q); if ((!min || c >= min) && (!max || c <= max)) { tab = c; break; } }
-      var cells = DOW.map(function (d) { return h("span", { class: "m-cal__dow", "aria-hidden": "true" }, d); });
+      var cells = DOW.map(function (d) { return h("span", { class: "m-dp__dow", "aria-hidden": "true" }, d); });
       for (var i = 0; i < 42; i++) {
         var d = i - first + 1;
-        if (d < 1 || d > n) { cells.push(h("span", { class: "m-cal__e" })); continue; }
+        if (d < 1 || d > n) { cells.push(h("span", { class: "m-dp__e" })); continue; }
         (function (iso, d) {
           var dis = !!((min && iso < min) || (max && iso > max));
-          cells.push(h("button", { type: "button", class: "m-cal__d" + (iso === val ? " is-sel" : "") + (iso === today ? " is-today" : ""), "data-iso": iso, disabled: dis, tabindex: iso === tab ? "0" : "-1", "aria-label": longPt(iso), "aria-pressed": String(iso === val), onclick: function () { pick(iso); } }, String(d)));
+          cells.push(h("button", { type: "button", class: "m-dp__d" + (iso === val ? " is-sel" : "") + (iso === today ? " is-today" : ""), "data-iso": iso, disabled: dis, tabindex: iso === tab ? "0" : "-1", "aria-label": longPt(iso), "aria-pressed": String(iso === val), onclick: function () { pick(iso); } }, String(d)));
         })(isoOf(s.y, s.m, d), d);
       }
-      body = h("div", { class: "m-cal__grid", role: "group", "aria-label": title });
+      body = h("div", { class: "m-dp__grid", role: "group", "aria-label": title });
       cells.forEach(function (c) { body.appendChild(c); });
       body.addEventListener("keydown", function (e) {
         var a = document.activeElement, iso = a && a.getAttribute && a.getAttribute("data-iso"); if (!iso) return;
@@ -164,30 +178,30 @@
       title = String(s.y); onTitle = function () { s.page = s.y - (s.y % 12); s.view = "years"; render(); };
       prevDis = s.y <= minY; nextDis = s.y >= maxY;
       onPrev = function () { s.y--; render(); }; onNext = function () { s.y++; render(); };
-      body = h("div", { class: "m-cal__pick" });
+      body = h("div", { class: "m-dp__pick" });
       MESES.forEach(function (nm, i) {
         var a = isoOf(s.y, i, 1), z = isoOf(s.y, i, lastDay(s.y, i)), dis = !!((min && z < min) || (max && a > max)), selM = val && val.slice(0, 7) === a.slice(0, 7);
-        body.appendChild(h("button", { type: "button", class: "m-cal__m" + (selM ? " is-sel" : ""), disabled: dis, onclick: function () { s.m = i; s.view = "days"; s.focus = ""; render(); } }, U.cap(nm.slice(0, 3))));
+        body.appendChild(h("button", { type: "button", class: "m-dp__m" + (selM ? " is-sel" : ""), disabled: dis, onclick: function () { s.m = i; s.view = "days"; s.focus = ""; render(); } }, U.cap(nm.slice(0, 3))));
       });
     } else {
       title = s.page + " a " + (s.page + 11);
       prevDis = s.page <= minY; nextDis = s.page + 11 >= maxY;
       onPrev = function () { s.page -= 12; render(); }; onNext = function () { s.page += 12; render(); };
-      body = h("div", { class: "m-cal__pick" });
+      body = h("div", { class: "m-dp__pick" });
       for (var k = 0; k < 12; k++) (function (yr) {
         var dis = yr < minY || yr > maxY;
-        body.appendChild(h("button", { type: "button", class: "m-cal__m" + (val && +val.slice(0, 4) === yr ? " is-sel" : ""), disabled: dis, onclick: function () { s.y = yr; s.view = "months"; render(); } }, String(yr)));
+        body.appendChild(h("button", { type: "button", class: "m-dp__m" + (val && +val.slice(0, 4) === yr ? " is-sel" : ""), disabled: dis, onclick: function () { s.y = yr; s.view = "months"; render(); } }, String(yr)));
       })(s.page + k);
     }
-    pop.appendChild(h("div", { class: "m-cal__head" }, navBtn(-1, prevDis, onPrev, s.view === "days" ? "Mês anterior" : (s.view === "months" ? "Ano anterior" : "Anos anteriores")),
-      onTitle ? h("button", { type: "button", class: "m-cal__title", onclick: onTitle, "aria-label": title + ". Trocar mês ou ano" }, title) : h("span", { class: "m-cal__title m-cal__title--static" }, title),
+    pop.appendChild(h("div", { class: "m-dp__head" }, navBtn(-1, prevDis, onPrev, s.view === "days" ? "Mês anterior" : (s.view === "months" ? "Ano anterior" : "Anos anteriores")),
+      onTitle ? h("button", { type: "button", class: "m-dp__title", onclick: onTitle, "aria-label": title + ". Trocar mês ou ano" }, title) : h("span", { class: "m-dp__title m-dp__title--static" }, title),
       navBtn(1, nextDis, onNext, s.view === "days" ? "Próximo mês" : (s.view === "months" ? "Próximo ano" : "Próximos anos"))));
     pop.appendChild(body);
     var todayOk = (!min || today >= min) && (!max || today <= max);
-    pop.appendChild(h("div", { class: "m-cal__foot" },
-      h("button", { type: "button", class: "m-cal__f", disabled: !todayOk, onclick: function () { pick(today); } }, "Hoje"),
-      val ? h("button", { type: "button", class: "m-cal__f", onclick: function () { inst.clear(); closePicker(fine()); } }, "Limpar") : null,
-      h("button", { type: "button", class: "m-cal__f m-cal__f--end", onclick: function () { closePicker(true); } }, "Fechar")));
+    pop.appendChild(h("div", { class: "m-dp__foot" },
+      h("button", { type: "button", class: "m-dp__f", disabled: !todayOk, onclick: function () { pick(today); } }, "Hoje"),
+      val ? h("button", { type: "button", class: "m-dp__f", onclick: function () { inst.clear(); closePicker(fine()); } }, "Limpar") : null,
+      h("button", { type: "button", class: "m-dp__f m-dp__f--end", onclick: function () { closePicker(true); } }, "Fechar")));
     place();
   }
 

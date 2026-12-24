@@ -123,6 +123,7 @@ body.app { --m-bg: #F3EFE4; --m-surface: #FBF9F2; --m-card: #FFFFFF; --m-line: #
 .m-note { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; color: var(--m-mute); line-height: 1.5; }
 .m-note .m-ico { margin-top: 2px; color: var(--m-teal-d); }
 .m-note--flat { padding: 0; }
+.m-note[hidden] { display: none; }
 .m-pre { white-space: pre-wrap; line-height: 1.55; }
 .m-pre--box { background: var(--m-surface); border: 1px solid var(--m-line); border-radius: 12px; padding: 16px; font: 14px/1.55 var(--f-body); max-height: 60vh; overflow: auto; }
 .m-warn { background: #FBEDE6; border: 1px solid #E4B3A0; color: #7E3217; border-radius: 12px; padding: 10px 14px; font-size: 14px; }
@@ -514,49 +515,6 @@ label.m-btn { cursor: pointer; }
 .m-rday .m-rt { table-layout: fixed; }
 .m-rday .m-rt th:nth-child(1) { width: 36%; } .m-rday .m-rt th:nth-child(2) { width: 22%; } .m-rday .m-rt th:nth-child(3) { width: 12%; } .m-rday .m-rt th:nth-child(4) { width: 14%; } .m-rday .m-rt th:nth-child(5) { width: 16%; }
 .m-rday .m-rt td { overflow-wrap: anywhere; }
-
-/* campo de data próprio (digitar dd/mm/aaaa ou escolher no calendário) */
-.m-date { position: relative; min-width: 0; width: 100%; }
-.m-date__box { position: relative; }
-.m-app .m-date__box input, .m-modal .m-date__box input { padding-right: 52px; }
-.m-date__btn { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--m-petrol); cursor: pointer; }
-.m-date__btn:hover { background: #F1EEE3; }
-.m-date__btn:focus-visible { outline: 2px solid var(--m-teal); outline-offset: 1px; }
-.m-date__btn:disabled { opacity: .45; cursor: not-allowed; }
-.m-date__btn .m-ico { width: 20px; height: 20px; }
-.m-date.is-bad .m-date__box input { border-color: #C0492B; }
-.m-date__err { display: block; margin-top: 6px; font-size: 12.5px; line-height: 1.4; color: #9A3F22; }
-.m-inline .m-date { width: 180px; }
-.m-filters__custom .m-date { min-width: 168px; }
-.m-cal { position: fixed; z-index: 320; box-sizing: border-box; background: #fff; border: 1px solid var(--m-line); border-radius: 18px; box-shadow: 0 18px 44px rgba(40, 32, 26, .24); padding: 12px; color: var(--m-ink); font-family: var(--f-body); }
-.m-cal *, .m-cal *::before, .m-cal *::after { box-sizing: border-box; }
-.m-cal button { font-family: var(--f-body); cursor: pointer; }
-.m-cal button:focus-visible { outline: 2px solid var(--m-teal); outline-offset: 1px; }
-.m-cal__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
-.m-cal__nav { width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--m-petrol); }
-.m-cal__nav:hover:not(:disabled) { background: #F1EEE3; }
-.m-cal__nav:disabled { opacity: .3; cursor: not-allowed; }
-.m-cal__nav .m-ico { width: 20px; height: 20px; }
-.m-cal__title { flex: 1; min-height: 38px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; font: 700 15px var(--f-body); color: var(--m-ink); text-align: center; }
-button.m-cal__title:hover { background: #F1EEE3; }
-.m-cal__title--static { display: grid; place-items: center; }
-.m-cal__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
-.m-cal__dow { display: grid; place-items: center; height: 28px; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; color: var(--m-mute); }
-.m-cal__e { height: 38px; }
-.m-cal__d { height: 38px; padding: 0; border: 0; border-radius: 50%; background: transparent; font: 600 14px var(--f-body); color: var(--m-ink); }
-.m-cal__d:hover:not(:disabled):not(.is-sel) { background: #F1EEE3; }
-.m-cal__d.is-today { box-shadow: inset 0 0 0 1.5px var(--m-teal); }
-.m-cal__d.is-sel { background: var(--m-petrol); color: #fff; }
-.m-cal__d:disabled, .m-cal__m:disabled { color: #B8AE9C; cursor: not-allowed; background: transparent; }
-.m-cal__pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.m-cal__m { height: 46px; padding: 0; border: 0; border-radius: 12px; background: #F8F5EA; font: 600 14px var(--f-body); color: var(--m-ink); }
-.m-cal__m:hover:not(:disabled):not(.is-sel) { background: #EFEADA; }
-.m-cal__m.is-sel { background: var(--m-petrol); color: #fff; }
-.m-cal__foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--m-line2); }
-.m-cal__f { min-height: 34px; padding: 0 14px; border: 1px solid var(--m-line); border-radius: 999px; background: #fff; font: 600 13px var(--f-body); color: var(--m-petrol); }
-.m-cal__f:hover:not(:disabled) { background: #F1EEE3; }
-.m-cal__f:disabled { opacity: .45; cursor: not-allowed; }
-.m-cal__f--end { margin-left: auto; border-color: transparent; color: var(--m-mute); }
 
 /* ---- recibo de pagamento e solicitação de nota fiscal ---- */
 .m-sheet--receipt { position: relative; overflow: hidden; }

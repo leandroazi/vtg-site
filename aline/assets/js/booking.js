@@ -274,7 +274,14 @@
     if (d.length > 7) o = "(" + d.slice(0, 2) + ") " + d.slice(2, 7) + "-" + d.slice(7);
     phoneEl.value = o;
   });
-  form.elements["birth_date"].max = S.today;
+  /* data de nascimento: campo próprio (digitar dd/mm/aaaa ou escolher no calendário), no lugar do seletor do navegador */
+  var birthEl = null, birthOld = document.getElementById("f-nasc");
+  if (birthOld && window.Med && Med.dateField) {
+    birthEl = Med.dateField({ id: "f-nasc", max: S.today, birth: true });
+    birthEl.querySelector("input").setAttribute("aria-describedby", "err-birth_date"); birthEl.querySelector("input").setAttribute("aria-required", "true");
+    birthOld.parentNode.replaceChild(birthEl, birthOld);
+    birthEl.addEventListener("change", function () { fieldErr("birth_date", ""); });
+  } else if (birthOld) { birthOld.max = S.today; }
 
   function fieldErr(name, text) {
     var err = document.getElementById("err-" + name);
@@ -282,7 +289,7 @@
     err.textContent = text || ""; err.hidden = !text;
     var wrap = err.closest(".field");
     if (wrap) wrap.classList.toggle("is-invalid", !!text);
-    var inp = form.elements[name];
+    var inp = form.elements[name] || (name === "birth_date" && birthEl ? birthEl.querySelector("input") : null);
     if (inp && inp.setAttribute) { if (text) inp.setAttribute("aria-invalid", "true"); else inp.removeAttribute("aria-invalid"); }
   }
 
@@ -295,7 +302,7 @@
       name: form.elements["name"].value.trim(),
       whatsapp: form.elements["whatsapp"].value,
       email: form.elements["email"].value.trim(),
-      birth_date: form.elements["birth_date"].value,
+      birth_date: birthEl ? birthEl.value : form.elements["birth_date"].value,
       unit: S.unit,
       modality: U.unitOf(S.unit).modality,
       first_visit: form.elements["first_visit"].value !== "nao",
@@ -324,7 +331,7 @@
     formErr.hidden = true;
     var p = readForm(), bad = validate(p);
     if (bad.length) {
-      var f = form.elements[bad[0]];
+      var f = bad[0] === "birth_date" && birthEl ? birthEl : form.elements[bad[0]];
       if (f) f.focus();
       return;
     }

@@ -16,7 +16,7 @@
   /* ---------------- abas ---------------- */
   function tabsBar(active) {
     var pend = isTitular() ? D.pendingReviews().length : 0;
-    var tabs = [["lancamentos", "Lançamentos", "receipt"], ["fechamento", "Fechamento de caixa", "lock"], ["conciliacao", "Conciliação bancária", "repeat"], ["recibos", "Recibos", "file-certificate"], ["relatorios", "Relatórios", "chart-bar"]];
+    var tabs = [["lancamentos", "Lançamentos", "receipt"], ["fechamento", "Fechamento de caixa", "lock"], ["conciliacao", "Conciliação bancária", "repeat"], ["recibos", "Recibos", "file-certificate"], ["contabilidade", "Contabilidade", "file-text"], ["relatorios", "Relatórios", "chart-bar"]];
     return h("div", { class: "m-tabs", role: "tablist" }, tabs.map(function (t) {
       return h("a", { role: "tab", href: "#/financeiro" + (t[0] === "lancamentos" ? "" : "/" + t[0]), "aria-selected": String(t[0] === active) }, icon(t[2]), t[1], t[0] === "fechamento" && pend ? h("span", { class: "m-tab__badge", title: "Aguardando conferência" }, String(pend)) : null);
     }));
@@ -25,7 +25,7 @@
 
   Med.finTabs = { bar: tabsBar, head: head };
   Med.views.financeiro = function (r, token) {
-    var tab = r.arg || "lancamentos", fn = { fechamento: tabFechamento, conciliacao: tabConciliacao, recibos: function () { return Med.tabRecibos(); }, relatorios: tabRelatorios }[tab];
+    var tab = r.arg || "lancamentos", fn = { fechamento: tabFechamento, conciliacao: tabConciliacao, recibos: function () { return Med.tabRecibos(); }, contabilidade: function () { return tabRelatorios("nf"); }, "nota-fiscal": function () { return tabRelatorios("nf"); }, relatorios: function () { return tabRelatorios(); } }[tab];
     if (!fn) {
       return lancamentos(r, token).then(function (node) { if (node) node.insertBefore(tabsBar("lancamentos"), node.children[1] || null); return node; });
     }
@@ -440,10 +440,10 @@
     return "\ufeff" + rows.map(function (r) { return r.map(esc).join(";"); }).join("\r\n");
   }
 
-  function tabRelatorios() {
-    var today = U.todayISO(), now = U.parseISO(today), st = { rep: "fin", kind: "mes", fmt: "sintetico", date: today, month: now.getUTCMonth(), year: now.getUTCFullYear(), from: U.addDays(today, -29), to: today };
+  function tabRelatorios(mode) {
+    var nfOnly = mode === "nf", today = U.todayISO(), now = U.parseISO(today), st = { rep: nfOnly ? "nf" : "fin", kind: "mes", fmt: "sintetico", date: today, month: now.getUTCMonth(), year: now.getUTCFullYear(), from: U.addDays(today, -29), to: today };
     var root = h("div", { class: "m-stack" }), ctl = h("div", { class: "m-filters" }), out = h("div");
-    root.appendChild(head()); root.appendChild(tabsBar("relatorios"));
+    root.appendChild(head()); root.appendChild(tabsBar(nfOnly ? "contabilidade" : "relatorios"));
     var dateIn = Med.input({ type: "date", value: st.date, max: today }), monthSel = Med.select(MESES.map(function (m, i) { return [i, U.cap(m)]; }), st.month), years = []; for (var y = now.getUTCFullYear(); y >= now.getUTCFullYear() - 5; y--) years.push([y, String(y)]);
     var yearSel = Med.select(years, st.year), fromIn = Med.input({ type: "date", value: st.from, max: today }), toIn = Med.input({ type: "date", value: st.to, max: today });
     dateIn.addEventListener("change", function () { if (dateIn.value) { st.date = dateIn.value; draw(); } }); monthSel.addEventListener("change", function () { st.month = +monthSel.value; draw(); }); yearSel.addEventListener("change", function () { st.year = +yearSel.value; draw(); });
@@ -455,12 +455,12 @@
       ctlRow.innerHTML = ""; var k = st.kind;
       if (k === "dia") ctlRow.appendChild(f1); else if (k === "semana") ctlRow.appendChild(fWeek); else if (k === "mes") { ctlRow.appendChild(f2); ctlRow.appendChild(f3); } else if (k === "ano") ctlRow.appendChild(f3); else { ctlRow.appendChild(f4); ctlRow.appendChild(f5); }
     }
-    var fmtBox = h("div", null, h("small", { class: "m-rctl__l" }, "Formato"), Med.seg([["sintetico", "Sintético"], ["analitico", "Analítico"], ["completo", "Completo"]], st.fmt, function (v) { st.fmt = v; draw(); })), helpBox = h("p", { class: "m-note m-note--flat" }, icon("info"), "Sintético: totais e categorias. Analítico: todos os lançamentos, dia a dia. Completo: gráficos, totais, fechamento de caixa, conciliação e lançamentos.");
-    root.appendChild(Med.card("Emitir relatório", h("div", { class: "m-stack" },
-      h("div", null, h("small", { class: "m-rctl__l" }, "Tipo de relatório"), Med.seg([["fin", "Relatório financeiro"], ["nf", "Solicitação de nota fiscal"]], st.rep, function (v) { st.rep = v; fmtBox.hidden = helpBox.hidden = v === "nf"; draw(); })),
+    var fmtBox = h("div", { hidden: nfOnly }, h("small", { class: "m-rctl__l" }, "Formato"), Med.seg([["sintetico", "Sintético"], ["analitico", "Analítico"], ["completo", "Completo"]], st.fmt, function (v) { st.fmt = v; draw(); })), helpBox = h("p", { class: "m-note m-note--flat", hidden: nfOnly }, icon("info"), "Sintético: totais e categorias. Analítico: todos os lançamentos, dia a dia. Completo: gráficos, totais, fechamento de caixa, conciliação e lançamentos.");
+    root.appendChild(Med.card(nfOnly ? "Período dos dados" : "Emitir relatório", h("div", { class: "m-stack" },
+      h("div", { hidden: nfOnly }, h("small", { class: "m-rctl__l" }, "Tipo de relatório"), Med.seg([["fin", "Relatório financeiro"], ["nf", "Dados para a contabilidade"]], st.rep, function (v) { st.rep = v; fmtBox.hidden = helpBox.hidden = v === "nf"; draw(); })),
       h("div", { class: "m-rctl" }, h("div", null, h("small", { class: "m-rctl__l" }, "Período"), Med.seg([["dia", "Diário"], ["semana", "Semanal"], ["mes", "Mensal"], ["ano", "Anual"], ["periodo", "Por período"]], st.kind, function (v) { st.kind = v; drawCtl(); draw(); })),
         fmtBox),
-      ctlRow, helpBox), { sub: "Escolha o tipo, o período e, no relatório financeiro, o formato" }));
+      ctlRow, helpBox), { sub: nfOnly ? "Escolha o período. Abaixo aparecem os recebimentos que a contabilidade usa para emitir as notas fiscais." : "Escolha o tipo, o período e, no relatório financeiro, o formato" }));
     root.appendChild(out);
     function draw() {
       out.innerHTML = ""; var P = periodOf(st);

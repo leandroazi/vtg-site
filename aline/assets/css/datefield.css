@@ -1,0 +1,45 @@
+/* Campo de data próprio: digitar dd/mm/aaaa ou escolher no calendário.
+   Usado na Área médica e no formulário de agendamento do site. Traz as próprias cores para funcionar fora da Área médica. */
+.m-date, .m-dp { --m-line: #E5DEC9; --m-line2: #EFEADA; --m-ink: #3F3128; --m-mute: #6F6457; --m-teal: #008C9E; --m-petrol: #3C4B4F; }
+.m-date .m-date__box input { padding-right: 52px; }
+.m-date { position: relative; min-width: 0; width: 100%; }
+.m-date__box { position: relative; }
+.m-app .m-date__box input, .m-modal .m-date__box input { padding-right: 52px; }
+.m-date__btn { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--m-petrol); cursor: pointer; }
+.m-date__btn:hover { background: #F1EEE3; }
+.m-date__btn:focus-visible { outline: 2px solid var(--m-teal); outline-offset: 1px; }
+.m-date__btn:disabled { opacity: .45; cursor: not-allowed; }
+.m-date__btn .m-ico { width: 20px; height: 20px; }
+.m-date.is-bad .m-date__box input { border-color: #C0492B; }
+.m-date__err { display: block; margin-top: 6px; font-size: 12.5px; line-height: 1.4; color: #9A3F22; }
+.m-inline .m-date { width: 180px; }
+.m-filters__custom .m-date { min-width: 168px; }
+.m-dp { position: fixed; z-index: 320; box-sizing: border-box; background: #fff; border: 1px solid var(--m-line); border-radius: 18px; box-shadow: 0 18px 44px rgba(40, 32, 26, .24); padding: 12px; color: var(--m-ink); font-family: var(--f-body); }
+.m-dp *, .m-dp *::before, .m-dp *::after { box-sizing: border-box; }
+.m-dp button { font-family: var(--f-body); cursor: pointer; }
+.m-dp button:focus-visible { outline: 2px solid var(--m-teal); outline-offset: 1px; }
+.m-dp__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+.m-dp__nav { width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--m-petrol); }
+.m-dp__nav:hover:not(:disabled) { background: #F1EEE3; }
+.m-dp__nav:disabled { opacity: .3; cursor: not-allowed; }
+.m-dp__nav .m-ico { width: 20px; height: 20px; }
+.m-dp__title { flex: 1; min-height: 38px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; font: 700 15px var(--f-body); color: var(--m-ink); text-align: center; }
+button.m-dp__title:hover { background: #F1EEE3; }
+.m-dp__title--static { display: grid; place-items: center; }
+.m-dp__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.m-dp__dow { display: grid; place-items: center; height: 28px; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; color: var(--m-mute); }
+.m-dp__e { height: 38px; }
+.m-dp__d { height: 38px; padding: 0; border: 0; border-radius: 50%; background: transparent; font: 600 14px var(--f-body); color: var(--m-ink); }
+.m-dp__d:hover:not(:disabled):not(.is-sel) { background: #F1EEE3; }
+.m-dp__d.is-today { box-shadow: inset 0 0 0 1.5px var(--m-teal); }
+.m-dp__d.is-sel { background: var(--m-petrol); color: #fff; }
+.m-dp__d:disabled, .m-dp__m:disabled { color: #B8AE9C; cursor: not-allowed; background: transparent; }
+.m-dp__pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.m-dp__m { height: 46px; padding: 0; border: 0; border-radius: 12px; background: #F8F5EA; font: 600 14px var(--f-body); color: var(--m-ink); }
+.m-dp__m:hover:not(:disabled):not(.is-sel) { background: #EFEADA; }
+.m-dp__m.is-sel { background: var(--m-petrol); color: #fff; }
+.m-dp__foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--m-line2); }
+.m-dp__f { min-height: 34px; padding: 0 14px; border: 1px solid var(--m-line); border-radius: 999px; background: #fff; font: 600 13px var(--f-body); color: var(--m-petrol); }
+.m-dp__f:hover:not(:disabled) { background: #F1EEE3; }
+.m-dp__f:disabled { opacity: .45; cursor: not-allowed; }
+.m-dp__f--end { margin-left: auto; border-color: transparent; color: var(--m-mute); }

@@ -1,4 +1,4 @@
-/* Área médica · Recibo de pagamento e solicitação de nota fiscal para a contabilidade.
+/* Área médica · Recibo de pagamento e relatório "Dados para a contabilidade" (a contabilidade emite as notas fiscais; o sistema não emite).
    Em demonstração tudo fica no navegador e não tem valor fiscal. */
 (function () {
   "use strict";
@@ -97,7 +97,7 @@
     var today = U.todayISO(), linked = !!ctx.fin_id;
     Med.dialog("Recibo de pagamento", function (b, close) {
       var payer = Med.input({ value: ctx.payer_name || "", maxlength: 120, placeholder: "Nome completo de quem pagou" }),
-        doc = docField("CPF ou CNPJ de quem pagou (opcional)", ctx.payer_doc, "Aparece no recibo e na solicitação de nota fiscal."),
+        doc = docField("CPF ou CNPJ de quem pagou (opcional)", ctx.payer_doc, "Aparece no recibo e no relatório para a contabilidade."),
         svc = Med.input({ value: ctx.service || "", maxlength: 160, placeholder: "Ex.: consulta médica" }),
         sdate = Med.input({ type: "date", value: ctx.service_date || "", max: today }),
         amount = Med.input({ type: "number", min: "0", step: "0.01", value: ctx.amount ? String(ctx.amount) : "", placeholder: "0,00", inputmode: "decimal" }),
@@ -188,7 +188,7 @@
     redraw();
   };
 
-  /* ================= SOLICITAÇÃO DE NOTA FISCAL (em Financeiro > Relatórios) ================= */
+  /* ================= DADOS PARA A CONTABILIDADE (Financeiro > Contabilidade e Relatórios) ================= */
   function nfRows(P, L) {
     return D.finBetween(P.from, P.to).filter(function (f) { return f.type === "receita" && f.status === "pago"; }).sort(function (a, b) { return a.date.localeCompare(b.date) || (a.description || "").localeCompare(b.description || ""); }).map(function (f) {
       var c = ctxOfFin(f, L), rc = D.receiptFor(f.id);
@@ -208,10 +208,10 @@
   function nfSheet(P, rows, msg) {
     var cfg = D.receiptSettings(), tot = r2(rows.reduce(function (s, x) { return s + x.amount; }, 0)), noDoc = rows.filter(function (x) { return !x.doc; }).length, sheet = h("article", { class: "m-report m-nf" });
     sheet.appendChild(h("header", { class: "m-report__head" },
-      h("div", null, h("small", null, EMIT_NAME + " · Gastroenterologia"), h("h2", null, "Solicitação de emissão de notas fiscais"), h("p", null, P.label)),
-      h("p", { class: "m-report__meta" }, "Emitida em " + U.fmtShort(U.todayISO()) + " às " + Med.hm(new Date().toISOString()) + " por " + me() + (A.mode === "demo" ? " · Demonstração (dados fictícios)" : ""))));
-    sheet.appendChild(h("p", { class: "m-nf__emit" }, h("b", null, "Emitente: "), EMIT_NAME + ", " + EMIT_CRM + (D.digits(cfg.doc) ? " · " + docLabel(cfg.doc) + " " + D.fmtDoc(cfg.doc) : "") + (cfg.address ? " · " + cfg.address : "")));
-    sheet.appendChild(h("p", null, "Solicito a emissão " + (rows.length === 1 ? "da nota fiscal referente ao recebimento abaixo" : "das notas fiscais referentes aos " + rows.length + " recebimentos abaixo") + ", no valor total de " + money(tot) + "."));
+      h("div", null, h("small", null, EMIT_NAME + " · Gastroenterologia"), h("h2", null, "Dados para a contabilidade emitir as notas fiscais"), h("p", null, P.label)),
+      h("p", { class: "m-report__meta" }, "Gerado em " + U.fmtShort(U.todayISO()) + " às " + Med.hm(new Date().toISOString()) + " por " + me() + (A.mode === "demo" ? " · Demonstração (dados fictícios)" : ""))));
+    sheet.appendChild(h("p", { class: "m-nf__emit" }, h("b", null, "Prestador do serviço: "), EMIT_NAME + ", " + EMIT_CRM + (D.digits(cfg.doc) ? " · " + docLabel(cfg.doc) + " " + D.fmtDoc(cfg.doc) : "") + (cfg.address ? " · " + cfg.address : "")));
+    sheet.appendChild(h("p", null, "Seguem os dados " + (rows.length === 1 ? "do recebimento abaixo" : "dos " + rows.length + " recebimentos abaixo") + ", no valor total de " + money(tot) + ", para a emissão das notas fiscais pela contabilidade."));
     if (msg) sheet.appendChild(h("p", { class: "m-nf__msg" }, msg));
     if (!rows.length) { sheet.appendChild(h("p", { class: "m-note m-note--flat" }, "Nenhum recebimento selecionado neste período.")); }
     else {
@@ -222,14 +222,14 @@
             h("td", null, h("b", null, x.name || "Não informado"), h("span", { class: "m-nf__sub" }, x.doc ? docLabel(x.doc) + " " + D.fmtDoc(x.doc) : "CPF/CNPJ não informado")),
             h("td", null, x.service, h("span", { class: "m-nf__sub" }, x.method || "")), h("td", null, x.receipt || "—"), h("td", { class: "num" }, money(x.amount)), h("td", { class: "m-nf__blank" }));
         })),
-        h("tfoot", null, h("tr", null, h("td", { colspan: "5" }, "Total · " + Med.plural(rows.length, "nota a emitir", "notas a emitir")), h("td", { class: "num" }, money(tot)), h("td")))));
+        h("tfoot", null, h("tr", null, h("td", { colspan: "5" }, "Total · " + Med.plural(rows.length, "recebimento", "recebimentos")), h("td", { class: "num" }, money(tot)), h("td")))));
       if (noDoc) sheet.appendChild(h("p", { class: "m-note m-note--flat" }, icon("alert-triangle"), Med.plural(noDoc, "recebimento está", "recebimentos estão") + " sem CPF ou CNPJ do paciente. A contabilidade pode precisar desse dado para emitir."));
     }
-    sheet.appendChild(h("footer", { class: "m-report__foot" }, "Documento interno de apoio à contabilidade. Código do serviço, alíquota, retenções e demais campos fiscais são definidos pela contabilidade. Pagamentos por convênio podem exigir nota em nome da operadora; a contabilidade confirma." + (A.mode === "demo" ? " Demonstração: dados fictícios, sem valor fiscal." : "")));
+    sheet.appendChild(h("footer", { class: "m-report__foot" }, "Documento interno de apoio à contabilidade; não é nota fiscal. A emissão das notas fiscais é feita pela contabilidade, que define código do serviço, alíquota, retenções e demais campos fiscais. Pagamentos por convênio podem exigir nota em nome da operadora; a contabilidade confirma." + (A.mode === "demo" ? " Demonstração: dados fictícios, sem valor fiscal." : "")));
     return sheet;
   }
 
-  /* devolve o bloco da solicitação para o período P ({ from, to, label }) */
+  /* devolve o bloco dos dados para a contabilidade no período P ({ from, to, label }) */
   Med.nfRequest = function (P) {
     var box = h("div", { class: "m-stack" }), st = { cats: {}, off: {}, msg: "" }, base = [], tblBox = h("div"), sumBox = h("div", { class: "m-stack" });
     D.CAT_IN.forEach(function (c) { st.cats[c] = true; });
@@ -237,17 +237,17 @@
     function chosen() { return base.filter(function (x) { return st.cats[x.category] && !st.off[x.id]; }); }
     function drawSummary() {
       sumBox.innerHTML = ""; var sel = chosen(), tot = r2(sel.reduce(function (s, x) { return s + x.amount; }, 0)), noDoc = sel.filter(function (x) { return !x.doc; }).length;
-      sumBox.appendChild(h("div", { class: "m-kpis m-kpis--sm" }, [Med.kpi("Notas a solicitar", String(sel.length), { icon: "file-text" }), Med.kpi("Valor total", money(tot), { icon: "cash" }), Med.kpi("Sem CPF ou CNPJ", String(noDoc), { icon: "alert-triangle", cls: noDoc ? "is-neg" : "" })]));
+      sumBox.appendChild(h("div", { class: "m-kpis m-kpis--sm" }, [Med.kpi("Recebimentos listados", String(sel.length), { icon: "file-text" }), Med.kpi("Valor total", money(tot), { icon: "cash" }), Med.kpi("Sem CPF ou CNPJ", String(noDoc), { icon: "alert-triangle", cls: noDoc ? "is-neg" : "" })]));
       if (noDoc) sumBox.appendChild(h("p", { class: "m-note m-note--flat" }, icon("alert-triangle"), "Para preencher o CPF, abra o recibo do pagamento ou a ficha do paciente. A contabilidade pode precisar desse dado."));
       sumBox.appendChild(h("div", { class: "m-btnrow" },
         btn("Imprimir ou salvar em PDF", { cls: "m-btn--primary", icon: "printer", disabled: !sel.length, onclick: function () { Med.print(nfSheet(P, chosen(), st.msg), 700); } }),
-        btn("Exportar planilha (CSV)", { icon: "download-csv", disabled: !sel.length, onclick: function () { Med.download("solicitacao-nota-fiscal-" + P.from + (P.to !== P.from ? "-a-" + P.to : "") + ".csv", nfCsv(P, chosen(), st.msg), "text/csv;charset=utf-8"); Med.toast("Planilha gerada. Abre no Excel e no Google Planilhas."); } })));
+        btn("Exportar planilha (CSV)", { icon: "download-csv", disabled: !sel.length, onclick: function () { Med.download("dados-para-contabilidade-" + P.from + (P.to !== P.from ? "-a-" + P.to : "") + ".csv", nfCsv(P, chosen(), st.msg), "text/csv;charset=utf-8"); Med.toast("Planilha gerada. Abre no Excel e no Google Planilhas."); } })));
     }
     function drawTable() {
       tblBox.innerHTML = ""; var list = base.filter(function (x) { return st.cats[x.category]; });
       if (!list.length) { tblBox.appendChild(Med.empty("Nenhum valor recebido neste período e nas categorias marcadas.", "file-text")); return; }
       tblBox.appendChild(Med.table([
-        { label: "Incluir", cell: function (x) { var c = h("input", { type: "checkbox", "aria-label": "Incluir " + (x.name || "recebimento") + " na solicitação" }); c.checked = !st.off[x.id]; c.addEventListener("change", function () { if (c.checked) delete st.off[x.id]; else st.off[x.id] = true; drawSummary(); }); return c; } },
+        { label: "Incluir", cell: function (x) { var c = h("input", { type: "checkbox", "aria-label": "Incluir " + (x.name || "recebimento") + " na lista" }); c.checked = !st.off[x.id]; c.addEventListener("change", function () { if (c.checked) delete st.off[x.id]; else st.off[x.id] = true; drawSummary(); }); return c; } },
         { label: "Data", cell: function (x) { return U.fmtShort(x.date); } },
         { label: "Paciente (tomador)", cell: function (x) { return h("div", { class: "m-pt" }, h("b", null, x.name || "Não informado"), x.doc ? h("small", null, docLabel(x.doc) + " " + D.fmtDoc(x.doc)) : h("small", null, Med.chip("sem CPF/CNPJ", "warn"))); } },
         { label: "Serviço", cell: function (x) { return h("div", { class: "m-pt" }, h("span", null, x.service), h("small", null, (x.category !== x.service ? x.category + (x.method ? " · " : "") : "") + (x.method || ""))); } },
@@ -263,11 +263,11 @@
         return h("label", { class: "m-check" }, k, c);
       }));
       var pend = D.finBetween(P.from, P.to).filter(function (f) { return f.type === "receita" && f.status === "previsto"; }).length;
-      box.appendChild(Med.card("Solicitação de nota fiscal para a contabilidade", h("div", { class: "m-stack" },
-        h("p", { class: "m-note m-note--flat" }, icon("info"), "Lista os valores recebidos no período, um por linha, para a contabilidade emitir as notas. Desmarque o que não precisa de nota. Os campos fiscais (código do serviço, alíquota, retenções) ficam com a contabilidade." + (pend ? " " + Med.plural(pend, "valor previsto, ainda não recebido, não entra", "valores previstos, ainda não recebidos, não entram") + "." : "")),
+      box.appendChild(Med.card("Dados para a contabilidade", h("div", { class: "m-stack" },
+        h("p", { class: "m-note m-note--flat" }, icon("info"), "Lista os valores recebidos no período, um por linha, com os dados que a contabilidade precisa para emitir as notas fiscais. O sistema não emite nota fiscal: a emissão é da contabilidade, que define código do serviço, alíquota e retenções. Desmarque o que não precisa de nota." + (pend ? " " + Med.plural(pend, "valor previsto, ainda não recebido, não entra", "valores previstos, ainda não recebidos, não entram") + "." : "")),
         h("div", null, h("small", { class: "m-rctl__l" }, "Incluir categorias"), cats),
         Med.field("Mensagem para a contabilidade", msg)), { sub: P.label }));
-      box.appendChild(sumBox); box.appendChild(Med.card("Recebimentos do período", tblBox, { sub: "Marque os que entram na solicitação" }));
+      box.appendChild(sumBox); box.appendChild(Med.card("Recebimentos do período", tblBox, { sub: "Marque os que entram no relatório" }));
       drawTable(); drawSummary();
     });
     return box;
