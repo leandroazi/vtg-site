@@ -16,15 +16,16 @@
   /* ---------------- abas ---------------- */
   function tabsBar(active) {
     var pend = isTitular() ? D.pendingReviews().length : 0;
-    var tabs = [["lancamentos", "Lançamentos", "receipt"], ["fechamento", "Fechamento de caixa", "lock"], ["conciliacao", "Conciliação bancária", "repeat"], ["relatorios", "Relatórios", "chart-bar"]];
+    var tabs = [["lancamentos", "Lançamentos", "receipt"], ["fechamento", "Fechamento de caixa", "lock"], ["conciliacao", "Conciliação bancária", "repeat"], ["recibos", "Recibos", "file-certificate"], ["relatorios", "Relatórios", "chart-bar"]];
     return h("div", { class: "m-tabs", role: "tablist" }, tabs.map(function (t) {
       return h("a", { role: "tab", href: "#/financeiro" + (t[0] === "lancamentos" ? "" : "/" + t[0]), "aria-selected": String(t[0] === active) }, icon(t[2]), t[1], t[0] === "fechamento" && pend ? h("span", { class: "m-tab__badge", title: "Aguardando conferência" }, String(pend)) : null);
     }));
   }
   function head(actions) { return Med.pageHead("Financeiro", "Receitas, despesas, fechamento de caixa e relatórios do consultório.", actions); }
 
+  Med.finTabs = { bar: tabsBar, head: head };
   Med.views.financeiro = function (r, token) {
-    var tab = r.arg || "lancamentos", fn = { fechamento: tabFechamento, conciliacao: tabConciliacao, relatorios: tabRelatorios }[tab];
+    var tab = r.arg || "lancamentos", fn = { fechamento: tabFechamento, conciliacao: tabConciliacao, recibos: function () { return Med.tabRecibos(); }, relatorios: tabRelatorios }[tab];
     if (!fn) {
       return lancamentos(r, token).then(function (node) { if (node) node.insertBefore(tabsBar("lancamentos"), node.children[1] || null); return node; });
     }
@@ -440,7 +441,7 @@
   }
 
   function tabRelatorios() {
-    var today = U.todayISO(), now = U.parseISO(today), st = { kind: "mes", fmt: "sintetico", date: today, month: now.getUTCMonth(), year: now.getUTCFullYear(), from: U.addDays(today, -29), to: today };
+    var today = U.todayISO(), now = U.parseISO(today), st = { rep: "fin", kind: "mes", fmt: "sintetico", date: today, month: now.getUTCMonth(), year: now.getUTCFullYear(), from: U.addDays(today, -29), to: today };
     var root = h("div", { class: "m-stack" }), ctl = h("div", { class: "m-filters" }), out = h("div");
     root.appendChild(head()); root.appendChild(tabsBar("relatorios"));
     var dateIn = Med.input({ type: "date", value: st.date, max: today }), monthSel = Med.select(MESES.map(function (m, i) { return [i, U.cap(m)]; }), st.month), years = []; for (var y = now.getUTCFullYear(); y >= now.getUTCFullYear() - 5; y--) years.push([y, String(y)]);
@@ -454,14 +455,17 @@
       ctlRow.innerHTML = ""; var k = st.kind;
       if (k === "dia") ctlRow.appendChild(f1); else if (k === "semana") ctlRow.appendChild(fWeek); else if (k === "mes") { ctlRow.appendChild(f2); ctlRow.appendChild(f3); } else if (k === "ano") ctlRow.appendChild(f3); else { ctlRow.appendChild(f4); ctlRow.appendChild(f5); }
     }
+    var fmtBox = h("div", null, h("small", { class: "m-rctl__l" }, "Formato"), Med.seg([["sintetico", "Sintético"], ["analitico", "Analítico"], ["completo", "Completo"]], st.fmt, function (v) { st.fmt = v; draw(); })), helpBox = h("p", { class: "m-note m-note--flat" }, icon("info"), "Sintético: totais e categorias. Analítico: todos os lançamentos, dia a dia. Completo: gráficos, totais, fechamento de caixa, conciliação e lançamentos.");
     root.appendChild(Med.card("Emitir relatório", h("div", { class: "m-stack" },
+      h("div", null, h("small", { class: "m-rctl__l" }, "Tipo de relatório"), Med.seg([["fin", "Relatório financeiro"], ["nf", "Solicitação de nota fiscal"]], st.rep, function (v) { st.rep = v; fmtBox.hidden = helpBox.hidden = v === "nf"; draw(); })),
       h("div", { class: "m-rctl" }, h("div", null, h("small", { class: "m-rctl__l" }, "Período"), Med.seg([["dia", "Diário"], ["semana", "Semanal"], ["mes", "Mensal"], ["ano", "Anual"], ["periodo", "Por período"]], st.kind, function (v) { st.kind = v; drawCtl(); draw(); })),
-        h("div", null, h("small", { class: "m-rctl__l" }, "Formato"), Med.seg([["sintetico", "Sintético"], ["analitico", "Analítico"], ["completo", "Completo"]], st.fmt, function (v) { st.fmt = v; draw(); }))),
-      ctlRow,
-      h("p", { class: "m-note m-note--flat" }, icon("info"), "Sintético: totais e categorias. Analítico: todos os lançamentos, dia a dia. Completo: gráficos, totais, fechamento de caixa, conciliação e lançamentos.")), { sub: "Escolha o período e o formato" }));
+        fmtBox),
+      ctlRow, helpBox), { sub: "Escolha o tipo, o período e, no relatório financeiro, o formato" }));
     root.appendChild(out);
     function draw() {
-      out.innerHTML = ""; var P = periodOf(st), M = buildModel(P.from, P.to);
+      out.innerHTML = ""; var P = periodOf(st);
+      if (st.rep === "nf") { out.appendChild(Med.nfRequest(P)); return; }
+      var M = buildModel(P.from, P.to);
       var preview = reportSheet(st, P, M);
       out.appendChild(h("div", { class: "m-stack" },
         h("div", { class: "m-btnrow" }, btn("Imprimir ou salvar em PDF", { cls: "m-btn--primary", icon: "printer", onclick: function () { Med.print(reportSheet(st, P, M), 700); } }), btn("Exportar CSV", { icon: "download-csv", onclick: function () { Med.download("relatorio-financeiro-" + st.fmt + "-" + P.from + (P.to !== P.from ? "-a-" + P.to : "") + ".csv", reportCsv(st, P, M), "text/csv;charset=utf-8"); Med.toast("Arquivo CSV gerado."); } })),

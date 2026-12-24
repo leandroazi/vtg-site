@@ -27,7 +27,7 @@
       var pay = D.paymentOf(a.id);
       if (pay && pay.status === "pago") { /* a recepção já lançou: só sinaliza */
         b.appendChild(h("p", { class: "m-paid" }, icon("check"), h("span", null, h("b", null, "Pagamento já registrado"), " · " + Med.money(pay.amount) + (pay.method ? " · " + pay.method : "") + (pay.by ? " · lançado por " + String(pay.by).replace(" (demonstração)", "") : ""))));
-        b.appendChild(h("div", { class: "m-modal__actions" }, btn("Concluir", { cls: "m-btn--primary", onclick: close }))); return;
+        b.appendChild(h("div", { class: "m-modal__actions" }, btn(D.receiptFor(pay.id) ? "Ver recibo" : "Emitir recibo", { icon: "file-certificate", onclick: function () { Med.receiptDialog({ fin: pay.id }); } }), btn("Concluir", { cls: "m-btn--primary", onclick: close }))); return;
       }
       if (pay) { /* lançado como a receber */
         b.appendChild(h("p", { class: "m-paid m-paid--wait" }, icon("hourglass"), h("span", null, h("b", null, "Pagamento a receber"), " · " + Med.money(pay.amount) + (pay.method ? " · " + pay.method : "") + ". A recepção já lançou; falta confirmar o recebimento.")));
@@ -59,7 +59,7 @@
     if (!payable(a)) return h("span", { class: "m-mute" }, "—");
     var p = D.paymentOf(a.id);
     if (!p) return btn("Registrar pagamento", { cls: "m-btn--xs", icon: "cash", onclick: function () { payDialog(a, after); } });
-    if (p.status === "pago") return h("div", { class: "m-pay" }, Med.chip("Pago", "ok"), h("small", null, Med.money(p.amount) + (p.method ? " · " + p.method : "")));
+    if (p.status === "pago") { var rc = D.receiptFor(p.id); return h("div", { class: "m-pay" }, Med.chip("Pago", "ok"), h("small", null, Med.money(p.amount) + (p.method ? " · " + p.method : "")), btn(rc ? "Recibo" : "Emitir recibo", { cls: "m-btn--xs", icon: "file-certificate", title: rc ? "Ver o recibo nº " + rc.number : "Emitir o recibo deste pagamento", onclick: function () { Med.receiptDialog({ fin: p.id, after: after }); } })); }
     return h("div", { class: "m-pay" }, Med.chip("A receber", "warn"), h("small", null, Med.money(p.amount) + (p.method ? " · " + p.method : "")), btn("Recebido", { cls: "m-btn--xs", icon: "check", onclick: function () { try { D.markPaid(p.id, Med.user); Med.toast("Recebimento confirmado."); if (after) after(); } catch (e) { Med.err(e); } } }));
   }
   Med.payCell = payCell;

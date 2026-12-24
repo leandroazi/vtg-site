@@ -37,7 +37,7 @@
     });
     bk.push({ id: uid(), room_id: "sala-1", date: U.addDays(mon, 4), start: "13:00", end: "18:00", kind: "bloqueio", who_kind: "", who_id: "", who_name: "Manutenção", purpose: "Revisão do ar-condicionado", price: 0, fin_id: "", status: "reservada", series: "" });
     return {
-      v: V, fin_seeded: false, fin: [], visits: 0, closings: [], closing_log: [], recon: {}, auto_from: U.addDays(t, -3),
+      v: V, fin_seeded: false, fin: [], visits: 0, closings: [], closing_log: [], recon: {}, auto_from: U.addDays(t, -3), receipts: [], rcpt_seq: {}, rcpt_cfg: { doc: "", address: RCPT_ADDRESS, note: "" },
       users: [
         { id: "u-aline", name: "Dra. Aline Souza", role: "medico", doctor_id: "dr-aline", crm: "24197 BA", crm_n: "24197", admin: true, active: true, password: "demo2026", title: "Médica titular" },
         { id: "u-tiago", name: "Dr. Tiago Barreto", role: "medico", doctor_id: "dr-tiago", crm: "11111 BA", crm_n: "11111", admin: false, active: true, password: "demo2026", title: "Médico parceiro (exemplo)" },
@@ -393,6 +393,74 @@
       var q = rnd(); if (q < 0.6 || q > 0.96) { var bo = tt.bank_out, bi = q > 0.96 ? r2(tt.bank_in - 12.5) : tt.bank_in; d.recon[dt] = Object.assign({ date: dt, mode: "manual", note: q > 0.96 ? "Tarifa bancária não lançada." : "", matched: 0, only_stmt: 0, only_sys: 0, file: "", by: "Mariana Lopes (exemplo)", at: new Date(dt + "T18:30:00").toISOString() }, reconFor(dt, bi, bo)); }
     });
   }
+
+  /* ---------------- recibos de pagamento ---------------- */
+  var RCPT_ADDRESS = "Rua Arthur de Azevedo Machado, 1459, Edifício ITC, sala 2512, STIEP, Salvador-BA, CEP 41770-790";
+  function rc(d) { d.receipts = d.receipts || []; d.rcpt_seq = d.rcpt_seq || {}; d.rcpt_cfg = d.rcpt_cfg || { doc: "", address: RCPT_ADDRESS, note: "" }; return d; }
+  function digits(s) { return String(s || "").replace(/\D/g, ""); }
+  function validCpf(c) {
+    c = digits(c); if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return false;
+    for (var t = 9; t < 11; t++) { var sum = 0; for (var i = 0; i < t; i++) sum += +c[i] * (t + 1 - i); if (((sum * 10) % 11) % 10 !== +c[t]) return false; }
+    return true;
+  }
+  function validCnpj(c) {
+    c = digits(c); if (c.length !== 14 || /^(\d)\1{13}$/.test(c)) return false;
+    var w1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2], w2 = [6].concat(w1);
+    function dv(w) { var sum = 0; for (var i = 0; i < w.length; i++) sum += +c[i] * w[i]; var r = sum % 11; return r < 2 ? 0 : 11 - r; }
+    return dv(w1) === +c[12] && dv(w2) === +c[13];
+  }
+  function validDoc(c) { return validCpf(c) || validCnpj(c); }
+  function fmtDoc(c) {
+    c = digits(c);
+    if (c.length === 11) return c.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
+    if (c.length === 14) return c.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5");
+    return c;
+  }
+  function finById(id) { var f = load().fin.filter(function (x) { return x.id === id; })[0]; return f ? clone(f) : null; }
+  function receiptSettings() { return clone(rc(load()).rcpt_cfg); }
+  function saveReceiptSettings(data, actor) {
+    if (!isGestor(actor)) throw fail("unauthorized", "Só a médica titular altera os dados que aparecem no recibo.");
+    var doc = digits(data.doc); if (doc && !validDoc(doc)) throw fail("invalid", "CPF ou CNPJ inválido. Confira os números.");
+    var d = rc(load()); d.rcpt_cfg = { doc: doc, address: String(data.address || "").trim().slice(0, 240), note: String(data.note || "").trim().slice(0, 240) }; save(); return clone(d.rcpt_cfg);
+  }
+  function receiptFor(finId) { if (!finId) return null; var r = rc(load()).receipts.filter(function (x) { return x.fin_id === finId && x.status === "emitido"; })[0]; return r ? clone(r) : null; }
+  function getReceipt(id) { var r = rc(load()).receipts.filter(function (x) { return x.id === id; })[0]; return r ? clone(r) : null; }
+  function listReceipts(f) {
+    f = f || {}; var q = norm(f.q || "");
+    return clone(rc(load()).receipts).filter(function (r) {
+      var day = r.day || r.issued_at.slice(0, 10);
+      return (!f.from || day >= f.from) && (!f.to || day <= f.to) && (!f.status || r.status === f.status) && (!q || norm(r.payer_name).indexOf(q) > -1 || r.number.indexOf(f.q) > -1);
+    }).sort(function (a, b) { return b.issued_at.localeCompare(a.issued_at) || b.seq - a.seq; });
+  }
+  function issueReceipt(data, actor) {
+    if (!isFinActor(actor)) throw fail("unauthorized", "Sem permissão para emitir recibos.");
+    var d = rc(load()), today = U.todayISO(), name = String(data.payer_name || "").trim(), doc = digits(data.payer_doc), amount = r2(num(data.amount)), method = String(data.method || "").slice(0, 40);
+    if (name.length < 3) throw fail("invalid", "Informe o nome de quem pagou.");
+    if (doc && !validDoc(doc)) throw fail("invalid", "O CPF ou CNPJ de quem pagou não é válido. Confira os números.");
+    var service = String(data.service || "").trim(); if (service.length < 3) throw fail("invalid", "Informe a que se refere o pagamento.");
+    var sdate = data.service_date || ""; if (sdate && (!/^\d{4}-\d{2}-\d{2}$/.test(sdate) || sdate > today)) throw fail("invalid", "A data do atendimento não pode ser futura.");
+    var finId = data.fin_id || "";
+    if (finId) {
+      var f = d.fin.filter(function (x) { return x.id === finId; })[0];
+      if (!f) throw fail("not_found", "Lançamento não encontrado.");
+      if (f.type !== "receita" || f.status !== "pago") throw fail("invalid", "O recibo só pode ser emitido para um valor já recebido.");
+      var ex = d.receipts.filter(function (x) { return x.fin_id === finId && x.status === "emitido"; })[0];
+      if (ex) throw fail("invalid", "Já existe o recibo nº " + ex.number + " para este pagamento. Para emitir outro, cancele o anterior.");
+      amount = r2(f.amount); method = f.method || method;
+    }
+    if (!(amount > 0)) throw fail("invalid", "Informe o valor recebido.");
+    var year = +today.slice(0, 4), seq = (d.rcpt_seq[year] || 0) + 1; d.rcpt_seq[year] = seq;
+    var rec = { id: uid(), seq: seq, year: year, number: year + "/" + ("000" + seq).slice(-4), issued_at: new Date().toISOString(), day: today, issued_by: actor.name, payer_name: name, payer_doc: doc, patient_id: data.patient_id || "", appt_id: data.appt_id || "", fin_id: finId,
+      amount: amount, method: method, service: service.slice(0, 160), service_date: sdate, city: String(data.city || "Salvador").slice(0, 60), note: String(data.note || "").trim().slice(0, 300), status: "emitido", cancelled_at: "", cancelled_by: "", cancel_reason: "" };
+    d.receipts.push(rec); save(); return clone(rec);
+  }
+  function cancelReceipt(id, reason, actor) {
+    if (!isGestor(actor)) throw fail("unauthorized", "Só a médica titular cancela recibos.");
+    reason = String(reason || "").trim(); if (reason.length < 3) throw fail("invalid", "Informe o motivo do cancelamento.");
+    var d = rc(load()), r = d.receipts.filter(function (x) { return x.id === id; })[0]; if (!r) throw fail("not_found", "Recibo não encontrado.");
+    if (r.status === "cancelado") throw fail("invalid", "Este recibo já foi cancelado.");
+    r.status = "cancelado"; r.cancelled_at = new Date().toISOString(); r.cancelled_by = actor.name; r.cancel_reason = reason.slice(0, 300); save(); return clone(r);
+  }
   function reset() { db = null; store.del(KEY); load(); }
 
   window.MedDB = {
@@ -402,6 +470,7 @@
     CAT_IN: CAT_IN, CAT_OUT: CAT_OUT, METHODS: METHODS, ensureFinance: ensureFinance, paymentOf: paymentOf, savePayment: savePayment, markPaid: markPaid, finBetween: finBetween, saveFin: saveFin, delFin: delFin,
     dayTotals: dayTotals, totalsOf: totalsOf, closingOf: closingOf, listClosings: listClosings, closeDay: closeDay, reopenDay: reopenDay, autoClose: autoClose, pendingReviews: pendingReviews, confer: confer,
     reconOf: reconOf, reconList: reconList, saveRecon: saveRecon, matchStatement: matchStatement, applyStatement: applyStatement, sampleStatement: sampleStatement, closeLogOf: function () { return clone(load().closing_log); },
+    receiptSettings: receiptSettings, saveReceiptSettings: saveReceiptSettings, receiptFor: receiptFor, getReceipt: getReceipt, listReceipts: listReceipts, issueReceipt: issueReceipt, cancelReceipt: cancelReceipt, validDoc: validDoc, fmtDoc: fmtDoc, digits: digits, finById: finById,
     mins: mins, hhmm: hhmm, reset: reset, norm: norm
   };
 })();

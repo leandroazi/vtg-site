@@ -182,7 +182,7 @@
           { label: "Tipo", cell: function (f) { return Med.chip(f.type === "receita" ? "Receita" : "Despesa", f.type === "receita" ? "ok" : "bad"); } },
           { label: "Situação", cell: function (f) { return h("div", { class: "m-st" }, Med.chip(f.status === "pago" ? (f.type === "receita" ? "Recebido" : "Pago") : "Previsto", f.status === "pago" ? "done" : "warn"), f.rec ? h("small", { title: "Conferido com o extrato bancário" }, "conciliado") : null); } },
           { label: "Valor", num: true, cell: function (f) { return h("b", { class: "m-amt m-amt--" + f.type }, (f.type === "despesa" ? "− " : "+ ") + Med.money(f.amount)); } },
-          { label: "Ações", cell: function (f) { return h("div", { class: "m-actions" }, f.status === "previsto" ? btn(f.type === "receita" ? "Recebido" : "Pago", { cls: "m-btn--xs", icon: "check", onclick: function () { try { D.saveFin(Object.assign({}, f, { status: "pago" }), Med.user); Med.toast("Lançamento atualizado."); draw(); } catch (e) { Med.err(e); } } }) : null, f.type === "receita" && f.status === "pago" ? btn("", { cls: "m-btn--xs", icon: "receipt", aria: "Gerar recibo", title: "Gerar recibo", onclick: function () { receipt(f); } }) : null, btn("", { cls: "m-btn--xs", icon: "edit", aria: "Editar lançamento", title: "Editar", onclick: function () { finForm(f); } }), btn("", { cls: "m-btn--xs m-btn--danger-ghost", icon: "trash", aria: "Excluir lançamento", title: "Excluir", onclick: function () { Med.confirm("Excluir este lançamento?", f.description + " · " + Med.money(f.amount), function () { try { D.delFin(f.id, Med.user); Med.toast("Lançamento excluído."); draw(); } catch (e) { Med.err(e); } }, "Excluir", true); } })); } }
+          { label: "Ações", cell: function (f) { return h("div", { class: "m-actions" }, f.status === "previsto" ? btn(f.type === "receita" ? "Recebido" : "Pago", { cls: "m-btn--xs", icon: "check", onclick: function () { try { D.saveFin(Object.assign({}, f, { status: "pago" }), Med.user); Med.toast("Lançamento atualizado."); draw(); } catch (e) { Med.err(e); } } }) : null, f.type === "receita" && f.status === "pago" ? (function () { var rc = D.receiptFor(f.id); return btn(rc ? "Recibo" : "", { cls: "m-btn--xs", icon: "file-certificate", aria: rc ? "Ver o recibo nº " + rc.number : "Gerar recibo", title: rc ? "Ver o recibo nº " + rc.number : "Gerar recibo", onclick: function () { Med.receiptDialog({ fin: f.id, after: draw }); } }); })() : null, btn("", { cls: "m-btn--xs", icon: "edit", aria: "Editar lançamento", title: "Editar", onclick: function () { finForm(f); } }), btn("", { cls: "m-btn--xs m-btn--danger-ghost", icon: "trash", aria: "Excluir lançamento", title: "Excluir", onclick: function () { Med.confirm("Excluir este lançamento?", f.description + " · " + Med.money(f.amount), function () { try { D.delFin(f.id, Med.user); Med.toast("Lançamento excluído."); draw(); } catch (e) { Med.err(e); } }, "Excluir", true); } })); } }
         ], rs.slice(0, limit), { label: "Lançamentos" }));
         if (rs.length > limit) tbox.appendChild(h("div", { class: "m-more" }, h("span", null, "Mostrando " + limit + " de " + rs.length), btn("Mostrar mais", { cls: "m-btn--xs", onclick: function () { limit += 25; drawRows(); } })));
       }
@@ -200,16 +200,6 @@
         b.appendChild(h("div", { class: "m-modal__actions" }, btn("Cancelar", { onclick: close }), btn("Salvar", { cls: "m-btn--primary", onclick: function () { try { D.saveFin({ id: f.id, type: type, category: cat.value, description: desc.value, amount: val.value, date: date.value, method: met.value, status: st.value, ref: f.ref }, Med.user); Med.toast("Lançamento salvo."); close(); draw(); } catch (e) { Med.err(e); } } })));
       });
     }
-    function receipt(f) {
-      Med.dialog("Recibo", function (b, close) {
-        var payer = Med.input({ value: (f.description.split(" · ")[1] || "").trim(), placeholder: "Nome de quem pagou" }), ref = Med.input({ value: f.description.split(" · ")[0] });
-        var out = h("div");
-        function sheet() { return h("article", { class: "m-sheet" }, h("h2", null, "RECIBO"), h("p", { class: "m-sheet__val" }, Med.money(f.amount)), h("div", { class: "m-sheet__body" }, h("p", null, "Recebi de ", h("b", null, payer.value || "________________"), " a importância de ", h("b", null, Med.money(f.amount)), " (" + extenso(f.amount) + "), referente a " + (ref.value || "________________").toLowerCase() + (f.method ? ", paga em " + f.method : "") + "."), h("p", null, "Para maior clareza, firmo o presente.")), h("p", { class: "m-sheet__date" }, "Salvador, " + U.fmtLong(f.date) + "."), h("div", { class: "m-sheet__sign" }, h("i"), h("span", null, "Dra. Aline Souza"), h("small", null, "CRM 24197 BA"))); }
-        function redraw() { out.innerHTML = ""; out.appendChild(sheet()); } payer.addEventListener("input", redraw); ref.addEventListener("input", redraw); redraw();
-        b.appendChild(h("div", { class: "m-form2" }, Med.field("Recebido de", payer), Med.field("Referente a", ref))); b.appendChild(out);
-        b.appendChild(h("div", { class: "m-modal__actions" }, btn("Fechar", { onclick: close }), btn("Imprimir", { cls: "m-btn--primary", icon: "printer", onclick: function () { Med.print(sheet()); } })));
-      }, { wide: true });
-    }
     function exportCsv() {
       var rows = D.finBetween(from, to).sort(function (a, b) { return a.date.localeCompare(b.date); }), esc = function (v) { return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"'; };
       var csv = "\ufeff" + ["Data", "Tipo", "Categoria", "Descrição", "Forma", "Situação", "Valor"].join(";") + "\r\n" + rows.map(function (f) { return [f.date.split("-").reverse().join("/"), f.type === "receita" ? "Receita" : "Despesa", f.category, f.description, f.method, f.status === "pago" ? "Pago" : "Previsto", (f.type === "despesa" ? "-" : "") + String(f.amount.toFixed(2)).replace(".", ",")].map(esc).join(";"); }).join("\r\n");
@@ -223,12 +213,12 @@
 
   /* ================= EQUIPE E AJUSTES ================= */
   Med.views.equipe = function (r, token) {
-    var tab = r.arg || "acessos", root = h("div", { class: "m-stack" }), body = h("div"), tabs = [["acessos", "Acessos", "users"], ["salas", "Salas", "door"], ["agenda", "Agenda online", "calendar-check"], ["atividade", "Atividade", "shield-lock"]];
+    var tab = r.arg || "acessos", root = h("div", { class: "m-stack" }), body = h("div"), tabs = [["acessos", "Acessos", "users"], ["salas", "Salas", "door"], ["agenda", "Agenda online", "calendar-check"], ["recibos", "Recibos", "file-certificate"], ["atividade", "Atividade", "shield-lock"]];
     if (A.mode === "demo") tabs.push(["demo", "Demonstração", "refresh"]);
-    root.appendChild(Med.pageHead("Equipe e ajustes", "Acessos, salas, horários do agendamento online e registro de atividade."));
+    root.appendChild(Med.pageHead("Equipe e ajustes", "Acessos, salas, horários do agendamento online, dados do recibo e registro de atividade."));
     root.appendChild(h("div", { class: "m-tabs", role: "tablist" }, tabs.map(function (t) { return h("a", { role: "tab", href: "#/equipe/" + t[0], "aria-selected": String(t[0] === tab) }, icon(t[2]), t[1]); })));
     root.appendChild(body);
-    var fn = { acessos: tabAcessos, salas: tabSalas, agenda: tabAgenda, atividade: tabAtividade, demo: tabDemo }[tab] || tabAcessos;
+    var fn = { acessos: tabAcessos, salas: tabSalas, agenda: tabAgenda, recibos: function (b) { Med.receiptSettingsTab(b); }, atividade: tabAtividade, demo: tabDemo }[tab] || tabAcessos;
     return Promise.resolve(fn(body, token)).then(function () { return root; });
   };
   function tabAcessos(body) {
