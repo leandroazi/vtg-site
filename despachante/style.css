@@ -50,6 +50,9 @@ label { display:block; font-size:13px; color:var(--muted); margin:12px 0 5px; }
 .nav a:hover { background:#ffffff12; } .nav a.ativo { background:var(--azul); color:#fff; }
 .nav a .badge { margin-left:auto; background:#ffffff22; border-radius:999px; padding:1px 8px; font-size:12px; }
 .nav a.soon { opacity:.55; }
+.nav a .novo { width:8px; height:8px; flex:none; border-radius:50%; background:var(--ok); margin-left:auto; }
+.nav a .novo + .badge { margin-left:0; }
+.tabbar a { position:relative; } .tabbar a .novo { position:absolute; top:7px; left:calc(50% + 9px); width:8px; height:8px; border-radius:50%; background:var(--ok); }
 .main { min-width:0; }
 .topo { display:flex; align-items:center; gap:12px; padding:18px 24px; border-bottom:1px solid var(--stroke); }
 .topo .tit { flex:1; min-width:0; } .topo .tit p { margin:0; color:var(--muted); font-size:14px; }

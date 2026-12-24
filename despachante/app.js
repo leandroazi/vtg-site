@@ -245,6 +245,7 @@ function portal({ perfil, nav, ativo, titulo, sub, corpo }) {
       <div class="conteudo">${corpo}</div></div></div>
     <nav class="tabbar">${nav.filter((n) => ["painel", "fila", "solicitacoes", "clientes", "perfil", "inicio"].includes(n[0])).map(([id, rot, ic]) => `<a href="#/${perfil}/${id}" class="${ativo === id ? "ativo" : ""}"><span class="i">${ico(ic, 20)}</span>${rot.split(" ")[0]}</a>`).join("")}</nav>`;
   $("#tm").onclick = alternarTema; $("#sair").onclick = sair;
+  pintarAlertas();
 }
 
 // ====================== portal do despachante ======================
@@ -252,6 +253,7 @@ const NAV_D = [["painel", "Painel", "home"], ["fila", "Fila de pacotes", "box"],
   ["concluidas", "Transferências concluídas", "check"], ["solicitacoes", "Solicitações", "bell"], ["clientes", "Clientes", "users"], ["cobrancas", "Cobranças", "card"],
   ["documentos", "Documentos", "file", true], ["relatorios", "Relatórios", "chart", true], ["perfil", "Perfil e configurações", "user"]];
 let pacotes = [], fotoUrl = {}, vincs = [];
+let naoLidas = new Set();   // conversas com mensagem do vendedor ainda não lida
 
 // Vínculos com vendedores (o vendedor pede pelo código; o despachante aprova aqui). Tudo é decidido no banco.
 async function carregarVinculos() {
@@ -363,6 +365,38 @@ async function carregarPacotes() {
   if (paths.length) { const { data: u } = await sb.storage.from("perfil").createSignedUrls(paths, 3600); (u || []).forEach((x) => { if (x.signedUrl) fotoUrl[x.path] = x.signedUrl; }); }
   return !error;
 }
+// alerta discreto no menu: ponto verde em "Pendências" (resposta do vendedor) e em "Meus clientes" (mensagem na conversa)
+async function carregarNaoLidas() {
+  const ids = vincs.map((v) => v.conversa_id).filter(Boolean);
+  if (!ids.length) { naoLidas = new Set(); return; }
+  const { data, error } = await sb.from("chat_mensagens").select("conversa_id").in("conversa_id", ids).neq("de", user.id).is("lida_em", null).limit(500);
+  if (!error) naoLidas = new Set((data || []).map((m) => m.conversa_id));
+}
+function pintarAlertas() {
+  const resposta = pacotes.some(temRespostaNova), conversa = naoLidas.size > 0;
+  // no celular a barra de baixo não tem "Pendências": o ponto da resposta vai no "Painel", onde está o aviso
+  for (const [menu, id, tem] of [[".nav", "pendencias", resposta], [".nav", "clientes", conversa], [".tabbar", "painel", resposta], [".tabbar", "clientes", conversa]]) {
+    const a = document.querySelector(`${menu} a[href="#/despachante/${id}"]`);
+    if (!a) continue;
+    let ponto = a.querySelector(".novo");
+    if (!tem) ponto?.remove();
+    else if (!ponto) {
+      ponto = document.createElement("span"); ponto.className = "novo"; ponto.title = "Mensagem nova"; ponto.setAttribute("aria-label", "mensagem nova");
+      a.insertBefore(ponto, a.querySelector(".badge"));   // sem contador, entra no fim
+    }
+  }
+}
+// confere a cada 30 s sem redesenhar a tela (não apaga o que está sendo digitado)
+async function conferirMensagens() {
+  if (!user || !identidade || document.visibilityState !== "visible" || !location.hash.startsWith("#/despachante")) return;
+  const antes = vincs;   // a conversa só aparece no vínculo depois de criada
+  if (!(await carregarVinculos())) vincs = antes;
+  const [{ data, error }] = await Promise.all([sb.from("envios_despachante").select("token, pendencias").eq("despachante_id", user.id), carregarNaoLidas()]);
+  if (!error) for (const n of data || []) { const p = pacotes.find((x) => x.token === n.token); if (p) p.pendencias = n.pendencias; }
+  pintarAlertas();
+}
+setInterval(conferirMensagens, 30000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") conferirMensagens(); });
 const abertas = (p) => (p.pendencias || []).filter((x) => x.aberta);
 // respostas do vendedor às pendências (ficam dentro da própria pendência; "resposta_nova" até o despachante abrir o pacote)
 const temRespostaNova = (p) => (p.pendencias || []).some((x) => x.resposta_nova);
@@ -459,6 +493,7 @@ async function despachante(sub, arg) {
   if (!ident?.identificado) return telaIdentificacao(ident);
   identidade = ident;
   await Promise.all([carregarPacotes(), carregarVinculos()]);
+  await carregarNaoLidas();
   const emAnd = pacotes.filter((p) => p.status !== "concluido"), conc = pacotes.filter((p) => p.status === "concluido");
   const pendAll = pacotes.flatMap((p) => abertas(p).map((x) => ({ ...x, p })));
   const nav = NAV_D.map((n) => { const m = [...n]; if (n[0] === "fila") m[4] = pacotes.length || ""; if (n[0] === "pendencias") m[4] = pendAll.length || ""; if (n[0] === "solicitacoes") m[4] = pendentesVinc().length || ""; if (n[0] === "cobrancas") m[4] = pacotes.filter((p) => p.valor_status === "aguardando").length || ""; return m; });
@@ -590,7 +625,7 @@ async function paginaPacote(token, P) {
   };
   document.querySelectorAll("[data-rdoc]").forEach((b) => (b.onclick = () => rec("remover_documento_pacote", { p_id: b.dataset.rdoc })));
   document.querySelectorAll("[data-res]").forEach((b) => (b.onclick = () => rec("resolver_pendencia", { p_id: b.dataset.res })));
-  if (temRespostaNova(p)) sb.rpc("marcar_respostas_vistas", { p_token: token }).then(() => {}, () => {});   // já está na tela: deixa de ser nova
+  if (temRespostaNova(p)) sb.rpc("marcar_respostas_vistas", { p_token: token }).then(({ error }) => { if (!error) { (p.pendencias || []).forEach((x) => { x.resposta_nova = false; }); pintarAlertas(); } }, () => {});   // já está na tela: deixa de ser nova
   $("#pr").onclick = () => window.print();
   $("#cp").onclick = async (e) => { try { await navigator.clipboard.writeText(fichaTexto(f)); e.target.textContent = "Copiado!"; } catch { e.target.textContent = "Não foi possível copiar"; } };
 }
@@ -633,13 +668,14 @@ function paginaSolicitacoes(P) {
   document.querySelectorAll("[data-rc]").forEach((b) => (b.onclick = () => { if (confirm("Recusar este pedido? Ele só poderá pedir de novo depois de 24 horas.")) resp(b.dataset.rc, false); }));
 }
 
+const seloMensagem = seloNova.replace("resposta nova", "mensagem nova");
 function paginaClientes(P) {
   const at = ativosVinc(), enc = vincs.filter((v) => v.status === "revogado").slice(0, 20);
   P({ ativo: "clientes", titulo: "Meus clientes", sub: `${at.length} vendedor(es) vinculado(s)`, corpo: `
     <div class="cartao">${at.map((v) => `<div class="item" style="flex-wrap:wrap"><span class="dot g"></span>
-      <div style="flex:1;min-width:220px"><b>${esc(v.outro_nome)}</b><div class="muted small">${esc(v.outro_telefone || "Sem telefone")} · vínculo desde ${esc(quando(v.decidido_em || v.solicitado_em))}</div></div>
+      <div style="flex:1;min-width:220px"><b>${esc(v.outro_nome)}</b> ${naoLidas.has(v.conversa_id) ? seloMensagem : ""}<div class="muted small">${esc(v.outro_telefone || "Sem telefone")} · vínculo desde ${esc(quando(v.decidido_em || v.solicitado_em))}</div></div>
       <a class="btn sm" href="#/despachante/chat/${esc(v.id)}">Conversar</a><button class="sec sm" data-rv="${esc(v.id)}">Encerrar vínculo</button></div>`).join("") || '<p class="muted">Nenhum vendedor vinculado ainda. Passe o seu código para ele pedir o vínculo no app.</p>'}<div id="aviso"></div></div>
-    ${enc.length ? `<div class="cartao" style="margin-top:16px"><h2>Vínculos encerrados</h2>${enc.map((v) => `<div class="item"><span class="dot g"></span><span style="flex:1">${esc(v.outro_nome)}</span>${v.conversa_id ? `<a class="btn sec sm" href="#/despachante/chat/${esc(v.id)}">Ver conversa</a>` : ""}<span class="muted small">${esc(quando(v.decidido_em))}</span></div>`).join("")}</div>` : ""}` });
+    ${enc.length ? `<div class="cartao" style="margin-top:16px"><h2>Vínculos encerrados</h2>${enc.map((v) => `<div class="item"><span class="dot g"></span><span style="flex:1">${esc(v.outro_nome)} ${naoLidas.has(v.conversa_id) ? seloMensagem : ""}</span>${v.conversa_id ? `<a class="btn sec sm" href="#/despachante/chat/${esc(v.id)}">Ver conversa</a>` : ""}<span class="muted small">${esc(quando(v.decidido_em))}</span></div>`).join("")}</div>` : ""}` });
   document.querySelectorAll("[data-rv]").forEach((b) => (b.onclick = async () => {
     if (!confirm("Encerrar este vínculo? O vendedor deixa de enviar pacotes para você, os pacotes em andamento enviados por ele são revogados e o chat fica só para leitura.")) return;
     const { error } = await sb.rpc("revogar_vinculo", { p_id: b.dataset.rv });
@@ -671,6 +707,7 @@ async function paginaChat(vid, P) {
       return `<div style="align-self:${minha ? "flex-end" : "flex-start"};max-width:78%;background:${minha ? "var(--azul)" : "var(--card2)"};color:${minha ? "#fff" : "inherit"};padding:8px 12px;border-radius:12px;white-space:pre-wrap;word-break:break-word">${esc(t)}<div style="font-size:11px;opacity:.7;margin-top:2px;text-align:right">${esc(dt(m.criado_em, { timeStyle: "short" }))}</div></div>`; }).join("") || '<p class="muted">Nenhuma mensagem ainda.</p>';
     if (fim || ms.length) lista.scrollTop = lista.scrollHeight;
     if (ms.some((m) => m.de !== user.id && !m.lida_em)) await sb.rpc("chat_marcar_lida", { p_conversa: conv });
+    if (naoLidas.delete(conv)) pintarAlertas();
   };
   await desenhar();
   clearInterval(chatTimer); chatTimer = setInterval(() => { if (document.visibilityState === "visible") desenhar(); }, 5000);
