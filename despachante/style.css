@@ -52,6 +52,9 @@ label { display:block; font-size:13px; color:var(--muted); margin:12px 0 5px; }
 .nav a.soon { opacity:.55; }
 .nav a .novo { width:8px; height:8px; flex:none; border-radius:50%; background:var(--ok); margin-left:auto; }
 .nav a .novo + .badge { margin-left:0; }
+@keyframes pisca { 50% { background-color:var(--warn); color:#0b1520; } }
+.nav a.piscando, .tabbar a.piscando { animation:pisca 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .nav a.piscando, .tabbar a.piscando { animation:none; box-shadow:inset 0 0 0 2px var(--warn); } }
 .tabbar a { position:relative; } .tabbar a .novo { position:absolute; top:7px; left:calc(50% + 9px); width:8px; height:8px; border-radius:50%; background:var(--ok); }
 .main { min-width:0; }
 .topo { display:flex; align-items:center; gap:12px; padding:18px 24px; border-bottom:1px solid var(--stroke); }

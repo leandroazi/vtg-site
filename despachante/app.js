@@ -365,6 +365,11 @@ async function carregarPacotes() {
   if (paths.length) { const { data: u } = await sb.storage.from("perfil").createSignedUrls(paths, 3600); (u || []).forEach((x) => { if (x.signedUrl) fotoUrl[x.path] = x.signedUrl; }); }
   return !error;
 }
+// pacote novo: recebido e ainda não aberto neste navegador (o menu "Fila de pacotes" pisca até abrir)
+const chaveVistos = () => `vtg_vistos_${user.id}`;
+function vistos() { try { return new Set(JSON.parse(localStorage.getItem(chaveVistos()) || "[]")); } catch { return new Set(); } }
+function marcarVisto(token) { const s = vistos(); if (s.has(token)) return; s.add(token); try { localStorage.setItem(chaveVistos(), JSON.stringify([...s].slice(-1000))); } catch {} }
+const pacoteNovo = (p, v) => p.status === "recebido" && !v.has(p.token);
 // alerta discreto no menu: ponto verde em "Pendências" (resposta do vendedor) e em "Meus clientes" (mensagem na conversa)
 async function carregarNaoLidas() {
   const ids = vincs.map((v) => v.conversa_id).filter(Boolean);
@@ -373,6 +378,16 @@ async function carregarNaoLidas() {
   if (!error) naoLidas = new Set((data || []).map((m) => m.conversa_id));
 }
 function pintarAlertas() {
+  const jaVistos = vistos(), chegou = pacotes.some((p) => pacoteNovo(p, jaVistos));
+  for (const a of document.querySelectorAll('.nav a[href="#/despachante/fila"], .tabbar a[href="#/despachante/fila"]')) {
+    a.classList.toggle("piscando", chegou); a.title = chegou ? "Pacote novo na fila" : "";
+  }
+  const fila = document.querySelector('.nav a[href="#/despachante/fila"]');
+  if (fila && pacotes.length) {
+    let n = fila.querySelector(".badge");
+    if (!n) { n = document.createElement("span"); n.className = "badge"; fila.append(n); }
+    n.textContent = pacotes.length;
+  }
   const resposta = pacotes.some(temRespostaNova), conversa = naoLidas.size > 0;
   // no celular a barra de baixo não tem "Pendências": o ponto da resposta vai no "Painel", onde está o aviso
   for (const [menu, id, tem] of [[".nav", "pendencias", resposta], [".nav", "clientes", conversa], [".tabbar", "painel", resposta], [".tabbar", "clientes", conversa]]) {
@@ -391,8 +406,17 @@ async function conferirMensagens() {
   if (!user || !identidade || document.visibilityState !== "visible" || !location.hash.startsWith("#/despachante")) return;
   const antes = vincs;   // a conversa só aparece no vínculo depois de criada
   if (!(await carregarVinculos())) vincs = antes;
+  try { await sb.rpc("receber_do_escritorio"); } catch {}
   const [{ data, error }] = await Promise.all([sb.from("envios_despachante").select("token, pendencias").eq("despachante_id", user.id), carregarNaoLidas()]);
-  if (!error) for (const n of data || []) { const p = pacotes.find((x) => x.token === n.token); if (p) p.pendencias = n.pendencias; }
+  let chegou = false;
+  if (!error) for (const n of data || []) { const p = pacotes.find((x) => x.token === n.token); if (p) p.pendencias = n.pendencias; else chegou = true; }
+  if (chegou) {
+    const lista = pacotes;
+    if (!(await carregarPacotes())) pacotes = lista;
+    // mostra o pacote na fila ou no painel, sem atrapalhar quem está digitando ou com uma janela aberta
+    const ocupado = document.querySelector("dialog[open]") || [...document.querySelectorAll(".conteudo input, .conteudo textarea")].some((i) => i.value);
+    if (!ocupado && /^#\/despachante(\/(painel|fila))?$/.test(location.hash)) return rotear();
+  }
   pintarAlertas();
 }
 setInterval(conferirMensagens, 30000);
@@ -413,7 +437,7 @@ function cartaoPacote(p) {
   const pend = abertas(p).length;
   return `<div class="pacote"><div class="corpo"><div class="foto">${f && fotoUrl[f] ? `<img src="${esc(fotoUrl[f])}" alt="">` : "Sem foto"}</div>
     <div class="info"><b>${esc(titPacote(p))}</b><div>${esc(v.placa || "")}</div><div class="muted">Vendedor: ${esc(p.ficha?.emissor?.nome || "—")}</div><div class="muted">Comprador: ${esc(c.nome || "—")}</div>
-    <div style="margin-top:6px"><span class="badge-st ${stCor(p.status)}" style="font-size:12px;padding:3px 10px">${stRot(p.status)}</span> ${temRespostaNova(p) ? seloNova : ""}</div>
+    <div style="margin-top:6px"><span class="badge-st ${stCor(p.status)}" style="font-size:12px;padding:3px 10px">${stRot(p.status)}</span> ${temRespostaNova(p) ? seloNova : ""} ${pacoteNovo(p, vistos()) ? seloNova.replace("resposta nova", "pacote novo") : ""}</div>
     <div class="muted" style="margin-top:4px">Prazo: ${p.prazo ? dia(p.prazo) : "não definido"}</div><div class="muted">Valor: ${p.valor != null ? `${reais(p.valor)} · ${SIT_VALOR[p.valor_status][1].toLowerCase()}` : "não informado"}</div></div></div>
     <div class="acoes"><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Abrir pacote</a><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Pendências${pend ? " (" + pend + ")" : ""}</a></div></div>`;
 }
@@ -563,6 +587,7 @@ async function receber(texto) {
 async function paginaPacote(token, P) {
   const p = pacotes.find((x) => x.token === token);
   if (!p) return P({ ativo: "fila", titulo: "Pacote", sub: "", corpo: '<div class="cartao"><h2>Pacote não encontrado</h2><p class="muted">Ele pode ter sido cancelado pelo vendedor.</p><a class="btn" href="#/despachante/fila">Voltar à fila</a></div>' });
+  marcarVisto(token);
   let fotos = [], docs = [];
   if ((p.fotos || []).length) {
     const { data } = await sb.storage.from("perfil").createSignedUrls(p.fotos, 3600);
