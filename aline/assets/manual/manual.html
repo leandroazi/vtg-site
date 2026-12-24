@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Manual do sistema | Dra. Aline Souza</title>
+<link rel="stylesheet" href="manual.css?v=20261225n">
+<script>try{if(window.parent!==window)document.documentElement.classList.add("is-embedded")}catch(e){document.documentElement.classList.add("is-embedded")}</script>
+</head>
+<body>
+<header class="mn-bar">
+<p class="mn-bar__t"><b>Manual do sistema</b><span>Dra. Aline Souza</span></p>
+<label class="mn-bar__go"><span>Ir para</span><select id="mn-go" aria-label="Ir para uma lâmina"><optgroup label="Abertura"><option value="cover">Capa</option><option value="visao">Três ambientes, um só sistema</option><option value="jornada">Do primeiro acesso à consulta</option></optgroup><optgroup label="Site público"><option value="div-site">Site público</option><option value="paginas">Páginas do site</option><option value="mapa">Mapa de sintomas</option><option value="agendamento">Agendamento online</option><option value="dados">Dados e checklist</option><option value="enviado">Pedido enviado</option><option value="celular">Também no celular</option></optgroup><optgroup label="Área do paciente"><option value="div-paciente">Área do paciente</option><option value="paciente">Acesso e painel</option></optgroup><optgroup label="Área médica"><option value="div-medica">Área médica</option><option value="perfis">Quem acessa o quê</option><option value="painel">Painel</option><option value="hoje">Atendimento de hoje</option><option value="agenda">Agenda</option><option value="pacientes">Pacientes</option><option value="prontuario">Prontuário e laudos</option><option value="salas">Salas</option><option value="lancamentos">Lançamentos</option><option value="caixa">Fechamento de caixa</option><option value="conciliacao">Conciliação bancária</option><option value="recibos">Recibos</option><option value="contabilidade">Contabilidade</option><option value="relatorios">Relatórios</option><option value="equipe">Equipe e ajustes</option></optgroup><optgroup label="Alcance" data-demo><option value="demo-real" data-demo>Demonstração e uso real</option><option value="testar" data-demo>Como testar</option></optgroup></select></label>
+<button type="button" class="mn-print" id="mn-print">Exportar PDF</button>
+</header>
+<main class="mn-list" id="mn-list">
+<div class="mn-frame" role="group" aria-label="Capa">
+<section id="cover" class="dark" lang="pt-BR">
+<div class="row">
+<div class="dcol dcol--cover">
+<img class="logo" src="img/logo-claro.svg" alt="Logotipo Aline Souza">
+<h1>Manual de apresentação do sistema</h1>
+<p class="lead">Site, Área do paciente e Área médica: telas e funções.</p>
+<p class="meta">Dra. Aline Souza · Gastroenterologia<br>Versão de demonstração · dezembro de 2026</p>
+</div>
+<img class="cshot" src="img/s-m-painel.jpg" alt="Painel da Área médica, com indicadores do período e a faixa do dia">
+</div>
+
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Três ambientes, um só sistema">
+<section id="visao" class="cream" lang="pt-BR">
+<p class="eyebrow">Visão geral</p>
+<h2>Três ambientes, um só sistema</h2>
+<div class="cards">
+<div class="card">
+<img class="cimg" src="img/s-w-home.jpg" alt="Página inicial do site público">
+<div class="cbody">
+<h3>Site público</h3>
+<p class="cap">Apresenta a médica, orienta com o mapa de sintomas e recebe os pedidos de consulta.</p>
+<p class="pill">Pacientes e visitantes</p>
+</div>
+</div>
+<div class="card">
+<img class="cimg" src="img/d-pt-painel.jpg" alt="Painel da Área do paciente">
+<div class="cbody">
+<h3>Área do paciente</h3>
+<p class="cap">Próxima consulta, exames e laudos liberados, envio de exames e histórico de consultas.</p>
+<p class="pill">Pacientes cadastrados</p>
+</div>
+</div>
+<div class="card">
+<img class="cimg" src="img/s-m-painel.jpg" alt="Painel da Área médica">
+<div class="cbody">
+<h3>Área médica</h3>
+<p class="cap">Agenda, atendimento, prontuário, salas e financeiro, conforme o perfil de cada acesso.</p>
+<p class="pill">Médica, parceiro e secretaria</p>
+</div>
+</div>
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Do primeiro acesso à consulta">
+<section id="jornada" class="light" lang="pt-BR">
+<p class="eyebrow">Visão geral</p>
+<h2>Do primeiro acesso à consulta</h2>
+<div class="lanes">
+<div class="lane lane--pac">
+<p class="lane-t">Paciente · no site</p>
+<div class="steps">
+<div class="step"><p class="num">1</p><p class="st">Responde ao mapa de sintomas</p></div>
+<div class="arr"><x-shape kind="arrow-right" class="arrow"></x-shape></div>
+<div class="step"><p class="num">2</p><p class="st">Escolhe local, dia e horário</p></div>
+<div class="arr"><x-shape kind="arrow-right" class="arrow"></x-shape></div>
+<div class="step"><p class="num">3</p><p class="st">Preenche dados e checklist</p></div>
+<div class="arr"><x-shape kind="arrow-right" class="arrow"></x-shape></div>
+<div class="step"><p class="num">4</p><p class="st">Recebe protocolo e confirmação</p></div>
+<div class="arr"><x-shape kind="arrow-right" class="arrow"></x-shape></div>
+<div class="step"><p class="num">5</p><p class="st">Acompanha pela Área do paciente</p></div>
+</div>
+</div>
+<div class="lane lane--eq">
+<p class="lane-t">Equipe · na Área médica</p>
+<div class="steps">
+<div class="step"><p class="num">1</p><p class="st">Vê o pedido como “A confirmar” na Agenda</p></div>
+<div class="arr"><x-shape kind="arrow-right" class="arrow"></x-shape></div>
+<div class="step"><p class="num">2</p><p class="st">Confirma o horário pelo WhatsApp</p></div>
+<div class="arr"><x-shape kind="arrow-right" class="arrow"></x-shape></div>
+<div class="step"><p class="num">3</p><p class="st">Registra a chegada e inicia o atendimento</p></div>
+<div class="arr"><x-shape kind="arrow-right" class="arrow"></x-shape></div>
+<div class="step"><p class="num">4</p><p class="st">Anota a evolução, emite laudo e recibo</p></div>
+<div class="arr"><x-shape kind="arrow-right" class="arrow"></x-shape></div>
+<div class="step"><p class="num">5</p><p class="st">Fecha o caixa e envia os dados à contabilidade</p></div>
+</div>
+</div>
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Site público">
+<section id="div-site" class="dark" lang="pt-BR">
+<div class="row">
+<div class="dcol">
+<p class="eyebrow">Ambiente 1 de 3</p>
+<h1>Site público</h1>
+<p class="lead">O que o paciente encontra antes de marcar a consulta.</p>
+<div class="pills"><p class="pill pill--dark">Mapa de sintomas</p><p class="pill pill--dark">Agendamento</p><p class="pill pill--dark">Checklist da consulta</p></div>
+</div>
+<img class="dshot" src="img/s-w-home.jpg" alt="Página inicial do site público">
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Páginas do site">
+<section id="paginas" class="light" lang="pt-BR">
+<p class="eyebrow">Site público</p>
+<h2>Páginas do site</h2>
+<p class="tag">Mais: Privacidade (LGPD)</p>
+<div class="grid4">
+<div class="tcard">
+<img class="timg" src="img/u-w-home.jpg" alt="Topo da página Início do site">
+<h3>Início</h3>
+<p class="tdesc">Apresentação e agendamento</p>
+</div>
+<div class="tcard">
+<img class="timg" src="img/u-w-sobre.jpg" alt="Topo da página Sobre do site">
+<h3>Sobre</h3>
+<p class="tdesc">Apresentação da médica</p>
+</div>
+<div class="tcard">
+<img class="timg" src="img/u-w-condicoes.jpg" alt="Topo da página Condições do site">
+<h3>Condições</h3>
+<p class="tdesc">Condições acompanhadas</p>
+</div>
+<div class="tcard">
+<img class="timg" src="img/u-w-teste.jpg" alt="Topo da página Teste respiratório do site">
+<h3>Teste respiratório</h3>
+<p class="tdesc">Hidrogênio, metano e sulfeto</p>
+</div>
+<div class="tcard">
+<img class="timg" src="img/u-w-programa.jpg" alt="Topo da página Programa de acompanhamento do site">
+<h3>Programa</h3>
+<p class="tdesc">Acompanhamento de 3 a 6 meses</p>
+</div>
+<div class="tcard">
+<img class="timg" src="img/u-w-faq.jpg" alt="Topo da página Perguntas frequentes do site">
+<h3>Perguntas frequentes</h3>
+<p class="tdesc">Dúvidas mais comuns</p>
+</div>
+<div class="tcard">
+<img class="timg" src="img/u-w-contato.jpg" alt="Topo da página Contato do site">
+<h3>Contato</h3>
+<p class="tdesc">WhatsApp, e-mail e endereço</p>
+</div>
+<div class="tcard">
+<img class="timg" src="img/u-w-blog.jpg" alt="Topo da página Blog do site">
+<h3>Blog</h3>
+<p class="tdesc">Conteúdo informativo</p>
+</div>
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Mapa de sintomas">
+<section id="mapa" class="light" lang="pt-BR">
+<p class="eyebrow">Site público</p>
+<h2>Mapa de sintomas</h2>
+<div class="duo">
+<div class="col">
+<img class="shot2" src="img/d-w-quiz-1.jpg" alt="Primeira pergunta do mapa de sintomas, com opções de múltipla escolha">
+<h3>Seis perguntas</h3>
+<p class="cap">Até três queixas na primeira; as respostas ficam no navegador até o envio do pedido.</p>
+</div>
+<div class="col">
+<img class="shot2" src="img/d-w-quiz-result.jpg" alt="Resultado do mapa de sintomas">
+<h3>Por onde começar</h3>
+<p class="cap">Áreas de atenção, alerta de sinais de alarme e resumo para levar à consulta. Informativo, sem diagnóstico.</p>
+</div>
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Agendamento online">
+<section id="agendamento" class="light" lang="pt-BR">
+<div class="split">
+<div class="txt">
+<p class="eyebrow">Site público</p>
+<h2>Agendamento online</h2>
+<p class="lead">O paciente escolhe local, dia e horário sem sair do site.</p>
+<ul>
+<li>Salvador presencial e online por vídeo; outras cidades aparecem sem datas.</li>
+<li>O calendário mostra só os dias com vaga; o resumo do pedido acompanha a escolha.</li>
+<li>Dias e horários vêm de Equipe e ajustes › Agenda online, com bloqueio de datas.</li>
+</ul>
+<div class="who"><p class="who-l">Quem usa</p><p class="pill">Pacientes</p></div>
+</div>
+<img class="shot" src="img/s-w-ag-1.jpg" alt="Etapa de local, data e horário do agendamento, com calendário e resumo do pedido">
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Dados e checklist">
+<section id="dados" class="light" lang="pt-BR">
+<p class="eyebrow">Site público</p>
+<h2>Dados e checklist</h2>
+<div class="duo">
+<div class="col">
+<img class="shot2" src="img/d-w-ag-2.jpg" alt="Formulário Seus dados, com campo próprio de data de nascimento">
+<h3>Seus dados</h3>
+<p class="cap">Nome, WhatsApp, e-mail, data de nascimento e consentimento LGPD.</p>
+</div>
+<div class="col">
+<img class="shot2" src="img/d-w-ag-3.jpg" alt="Checklist Para a sua consulta, com perguntas sobre intestino, exames e medicamentos">
+<h3>Para a sua consulta</h3>
+<p class="cap">Checklist opcional: intestino, exames, medicamentos e histórico. Pode seguir sem responder.</p>
+</div>
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Pedido enviado">
+<section id="enviado" class="light" lang="pt-BR">
+<div class="split">
+<div class="txt">
+<p class="eyebrow">Site público</p>
+<h2>Pedido enviado</h2>
+<ul>
+<li>O horário fica reservado enquanto a equipe confirma pelo WhatsApp.</li>
+<li>O paciente recebe um protocolo e o link para o Google Agenda.</li>
+<li>O pedido chega na Área médica como “A confirmar”.</li>
+<li>Alterar ou cancelar: pelo WhatsApp, com o protocolo.</li>
+</ul>
+<div class="who"><p class="who-l">Quem usa</p><p class="pill">Pacientes</p></div>
+</div>
+<img class="shot" src="img/s-w-ag-4.jpg" alt="Tela Pedido enviado, com protocolo e link para o Google Agenda">
+</div>
+<p class="strip strip--bar">Na demonstração, o e-mail e o WhatsApp automáticos não são enviados.</p>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Também no celular">
+<section id="celular" class="light" lang="pt-BR">
+<div class="split split--phones">
+<div class="txt txt--narrow">
+<p class="eyebrow">Site público e Área médica</p>
+<h2>Também no celular</h2>
+<p class="lead">O site e a Área médica se ajustam à tela pequena.</p>
+<ul>
+<li>O mapa de sintomas e o agendamento seguem o mesmo passo a passo.</li>
+<li>Na Área médica, a agenda abre no modo dia em telas pequenas.</li>
+</ul>
+</div>
+<div class="phones">
+<div class="pcol">
+<img class="phone" src="img/p-x-home.jpg" alt="Página inicial do site no celular">
+<p class="pcap">Início</p>
+</div>
+<div class="pcol">
+<img class="phone" src="img/p-x-quiz.jpg" alt="Mapa de sintomas no celular">
+<p class="pcap">Mapa de sintomas</p>
+</div>
+<div class="pcol">
+<img class="phone" src="img/p-x-ag.jpg" alt="Agendamento no celular">
+<p class="pcap">Agendamento</p>
+</div>
+<div class="pcol">
+<img class="phone" src="img/p-x-med-hoje.jpg" alt="Atendimento de hoje, na Área médica, no celular">
+<p class="pcap">Atendimento de hoje</p>
+</div>
+</div>
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Área do paciente">
+<section id="div-paciente" class="dark" lang="pt-BR">
+<div class="row">
+<div class="dcol">
+<p class="eyebrow">Ambiente 2 de 3</p>
+<h1>Área do paciente</h1>
+<p class="lead">Acompanhamento depois do agendamento, sem senha para decorar.</p>
+<div class="pills"><p class="pill pill--dark">Acesso por código</p><p class="pill pill--dark">Próxima consulta</p><p class="pill pill--dark">Exames e laudos</p></div>
+</div>
+<img class="dshot" src="img/d-pt-painel.jpg" alt="Painel da Área do paciente">
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Acesso e painel">
+<section id="paciente" class="light" lang="pt-BR">
+<p class="eyebrow">Área do paciente</p>
+<h2>Acesso e painel</h2>
+<div class="duo">
+<div class="col">
+<img class="shot2" src="img/d-pt-login.jpg" alt="Tela de entrada da Área do paciente, com campo de e-mail">
+<h3>Acesso por e-mail e código</h3>
+<p class="cap">O paciente informa o e-mail e digita o código de 6 dígitos que recebe, sem criar senha.</p>
+</div>
+<div class="col">
+<img class="shot2" src="img/d-pt-painel.jpg" alt="Painel da Área do paciente, com próxima consulta e exames">
+<h3>Painel do paciente</h3>
+<p class="cap">Próxima consulta, exames e laudos liberados pela médica, envio de exames e histórico.</p>
+</div>
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Área médica">
+<section id="div-medica" class="dark" lang="pt-BR">
+<div class="row">
+<div class="dcol">
+<p class="eyebrow">Ambiente 3 de 3</p>
+<h1>Área médica</h1>
+<p class="lead">Agenda, atendimento, prontuário, salas e financeiro em um só lugar.</p>
+<div class="pills"><p class="pill pill--dark">Agenda e atendimento</p><p class="pill pill--dark">Prontuário</p><p class="pill pill--dark">Financeiro</p></div>
+</div>
+<img class="dshot" src="img/d-m-agenda.jpg" alt="Agenda da Área médica em visão semanal">
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Quem acessa o quê">
+<section id="perfis" class="light" lang="pt-BR">
+<p class="eyebrow">Área médica</p>
+<h2>Quem acessa o quê</h2>
+<div class="split split--perfis">
+<table class="perf">
+<tr><th style="width:290px">Função</th><th style="width:277px">Médica titular</th><th style="width:277px">Médico parceiro</th><th style="width:276px">Secretaria</th></tr>
+<tr><td>Painel, Agenda e Salas</td><td>Todos os médicos</td><td>Só os próprios</td><td>Todos os médicos</td></tr>
+<tr class="alt"><td>Atendimento</td><td>Inicia e encerra</td><td>Inicia e encerra</td><td>Registra chegada</td></tr>
+<tr><td>Pacientes</td><td>Todos</td><td>Só os próprios</td><td>Só o cadastro</td></tr>
+<tr class="alt"><td>Prontuário e laudos</td><td>Sim</td><td>Só dos próprios</td><td>Não</td></tr>
+<tr><td>Financeiro</td><td>Sim</td><td>Não</td><td>Sim</td></tr>
+<tr class="alt"><td>Equipe e ajustes</td><td>Sim</td><td>Não</td><td>Não</td></tr>
+<tr><td>Manual do sistema</td><td>Sim</td><td>Sim</td><td>Sim</td></tr>
+</table>
+<div class="side">
+<img class="shot4" src="img/s-m-login.jpg" alt="Tela de entrada da Área médica">
+<p class="cap">Entrada por CRM (médicos) ou por nome (secretaria), com senha.</p>
+</div>
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Painel">
+<section id="painel" class="light" lang="pt-BR">
+<div class="split">
+<div class="txt">
+<p class="eyebrow">Área médica</p>
+<h2>Painel</h2>
+<ul>
+<li>Filtro de 7, 30 ou 90 dias e por médico.</li>
+<li>Faixa “Hoje” com consultas na recepção, em atendimento, concluídas e por vir.</li>
+<li>Indicadores: consultas realizadas, tempo médio, espera média, faltas, ocupação da agenda e saldo.</li>
+<li>Aviso quando um caixa foi encerrado automaticamente e aguarda conferência.</li>
+</ul>
+<div class="who"><p class="who-l">Quem usa</p><p class="pill">Titular</p><p class="pill">Parceiro</p><p class="pill">Secretaria</p></div>
+</div>
+<img class="shot" src="img/s-m-painel.jpg" alt="Painel da Área médica com indicadores do período">
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Atendimento de hoje">
+<section id="hoje" class="light" lang="pt-BR">
+<p class="eyebrow">Área médica</p>
+<h2>Atendimento de hoje</h2>
+<div class="duo">
+<div class="col">
+<img class="shot2" src="img/d-m-hoje.jpg" alt="Fila do dia, com situação, pagamento e ações de cada consulta">
+<h3>Fila do dia</h3>
+<p class="cap">Confirmar, registrar chegada, iniciar atendimento, marcar falta, registrar pagamento e emitir recibo.</p>
+</div>
+<div class="col">
+<img class="shot2" src="img/d-m-hoje-atendendo.jpg" alt="Atendimento em curso, com cronômetro">
+<h3>Atendimento em curso</h3>
+<p class="cap">Cronômetro na tela; ao encerrar, a duração e a espera ficam registradas.</p>
+</div>
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Agenda">
+<section id="agenda" class="light" lang="pt-BR">
+<p class="eyebrow">Área médica</p>
+<h2>Agenda</h2>
+<div class="duo">
+<div class="col">
+<img class="shot2" src="img/d-m-agenda.jpg" alt="Agenda semanal, com consultas coloridas por médico">
+<h3>Dia, semana ou mês</h3>
+<p class="cap">Filtro e cor por médico; consultas a confirmar aparecem hachuradas e canceladas, riscadas.</p>
+</div>
+<div class="col">
+<img class="shot2" src="img/d-m-agenda-nova.jpg" alt="Janela Nova consulta, com paciente, médico, local, data, horário e sala">
+<h3>Nova consulta</h3>
+<p class="cap">Paciente, médico, local, horário e sala. Conflito de horário do médico é bloqueado.</p>
+</div>
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Pacientes">
+<section id="pacientes" class="light" lang="pt-BR">
+<p class="eyebrow">Área médica</p>
+<h2>Pacientes</h2>
+<div class="duo">
+<div class="col">
+<img class="shot2" src="img/d-m-pacientes.jpg" alt="Lista de pacientes, com busca e filtros">
+<h3>Lista de pacientes</h3>
+<p class="cap">Busca por nome, WhatsApp ou e-mail; filtro por Particular ou Convênio.</p>
+</div>
+<div class="col">
+<img class="shot2" src="img/d-m-ficha-dados.jpg" alt="Ficha do paciente, aba Dados">
+<h3>Ficha do paciente</h3>
+<p class="cap">Dados, consultas, prontuário e laudos. Cada abertura de ficha fica registrada.</p>
+</div>
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Prontuário e laudos">
+<section id="prontuario" class="light" lang="pt-BR">
+<p class="eyebrow">Área médica</p>
+<h2>Prontuário e laudos</h2>
+<div class="trio">
+<div class="col3">
+<img class="shot3" src="img/d-m-ficha-prontuario.jpg" alt="Aba Prontuário, com evolução clínica e documentos médicos">
+<h3>Evolução clínica</h3>
+<p class="cap">Registros não podem ser editados nem apagados; cada acesso fica gravado.</p>
+</div>
+<div class="col3">
+<img class="shot3" src="img/s-m-laudo.jpg" alt="Janela Gerar laudo a partir da ficha, com rascunho editável">
+<h3>Laudo a partir da ficha</h3>
+<p class="cap">Rascunho só com o que consta na ficha; conclusão e conduta ficam em branco para a médica.</p>
+</div>
+<div class="col3">
+<img class="shot3" src="img/d-s-prontuario-restrito.jpg" alt="Aviso de prontuário restrito na visão da secretaria">
+<h3>Acesso restrito</h3>
+<p class="cap">A secretaria vê o aviso de prontuário restrito e não acessa o conteúdo.</p>
+</div>
+</div>
+<p class="strip">Documentos: laudo, relatório, atestado, receita, pedido de exames e declaração de comparecimento.</p>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Salas">
+<section id="salas" class="light" lang="pt-BR">
+<div class="split">
+<div class="txt">
+<p class="eyebrow">Área médica</p>
+<h2>Salas</h2>
+<ul>
+<li>Grade por sala e por dia: Consultório 1, Consultório 2 e Sala de exames.</li>
+<li>Reservar sala: consulta, reserva de profissional ou bloqueio.</li>
+<li>Duplo clique em um horário livre abre a reserva.</li>
+<li>Valores só aparecem para quem tem acesso ao financeiro.</li>
+</ul>
+<div class="who"><p class="who-l">Quem usa</p><p class="pill">Titular</p><p class="pill">Parceiro</p><p class="pill">Secretaria</p></div>
+</div>
+<img class="shot" src="img/s-m-salas.jpg" alt="Grade de salas por dia">
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Lançamentos">
+<section id="lancamentos" class="light" lang="pt-BR">
+<div class="split">
+<div class="txt">
+<p class="eyebrow">Área médica · Financeiro</p>
+<h2>Lançamentos</h2>
+<p class="lead">Receitas e despesas do período, em um só lugar.</p>
+<ul>
+<li>Período: este mês, mês anterior, 90 dias ou outro.</li>
+<li>Receitas recebidas, despesas pagas, saldo, a receber e a pagar.</li>
+<li>Gráficos por semana e por categoria, com opção de ver a tabela.</li>
+<li>Novo lançamento de receita ou despesa; exportação em CSV.</li>
+</ul>
+<div class="who"><p class="who-l">Quem usa</p><p class="pill">Titular</p><p class="pill">Secretaria</p></div>
+</div>
+<img class="shot" src="img/s-f-lancamentos.jpg" alt="Financeiro, aba Lançamentos, com indicadores e gráficos">
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Fechamento de caixa">
+<section id="caixa" class="light" lang="pt-BR">
+<div class="split">
+<div class="txt">
+<p class="eyebrow">Área médica · Financeiro</p>
+<h2>Fechamento de caixa</h2>
+<ul>
+<li>Caixa de hoje: recebido, pago, saldo do dia e em aberto, por forma de pagamento.</li>
+<li>Fechamento manual ao fim do dia; se ninguém fechar, o sistema encerra à meia-noite.</li>
+<li>A médica titular confere ou reabre o fechamento.</li>
+<li>Fechamentos anteriores ficam listados para consulta.</li>
+</ul>
+<div class="who"><p class="who-l">Quem usa</p><p class="pill">Titular</p><p class="pill">Secretaria</p></div>
+</div>
+<img class="shot" src="img/s-f-fechamento.jpg" alt="Financeiro, aba Fechamento de caixa">
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Conciliação bancária">
+<section id="conciliacao" class="light" lang="pt-BR">
+<div class="split">
+<div class="txt">
+<p class="eyebrow">Área médica · Financeiro</p>
+<h2>Conciliação bancária</h2>
+<ul>
+<li>Importa extrato OFX ou CSV e compara por valor e data, com até 3 dias de diferença.</li>
+<li>Nada é gravado antes da confirmação.</li>
+<li>Alternativa: conferência manual do saldo do dia, com créditos e débitos do banco.</li>
+</ul>
+<div class="who"><p class="who-l">Quem usa</p><p class="pill">Titular</p><p class="pill">Secretaria</p></div>
+</div>
+<img class="shot" src="img/s-f-conciliacao-extrato.jpg" alt="Conciliação bancária com extrato de exemplo importado">
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Recibos">
+<section id="recibos" class="light" lang="pt-BR">
+<p class="eyebrow">Área médica · Financeiro</p>
+<h2>Recibos</h2>
+<div class="duo">
+<div class="col">
+<img class="shot2" src="img/d-f-recibo-form.jpg" alt="Janela Recibo de pagamento, aberta a partir de um lançamento">
+<h3>Recibo de pagamento</h3>
+<p class="cap">Botão Recibo em Lançamentos e na Agenda, ou Novo recibo. Numeração anual sequencial (2026/0001).</p>
+</div>
+<div class="col">
+<img class="shot2" src="img/d-m-equipe-recibos.jpg" alt="Ajustes de recibos, com os dados de quem emite">
+<h3>Dados de quem emite</h3>
+<p class="cap">Ficam em Equipe e ajustes. CPF/CNPJ fica em branco até a contabilidade confirmar.</p>
+</div>
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Contabilidade">
+<section id="contabilidade" class="light" lang="pt-BR">
+<p class="eyebrow">Área médica · Financeiro</p>
+<h2>Contabilidade</h2>
+<p class="tag">O sistema não emite nota fiscal</p>
+<div class="duo">
+<div class="col">
+<img class="shot2" src="img/d-f-contab-2.jpg" alt="Lista de recebimentos do período, com caixa Incluir e opção de registrar como enviado">
+<h3>Dados para a contabilidade</h3>
+<p class="cap">Período diário a anual; marque o que entra e gere PDF ou planilha CSV.</p>
+</div>
+<div class="col">
+<img class="shot2" src="img/d-f-contab-envios.jpg" alt="Histórico de envios à contabilidade">
+<h3>Sem duplicidade</h3>
+<p class="cap">Recebimentos já enviados não voltam nos próximos arquivos; o histórico permite baixar de novo.</p>
+</div>
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Relatórios">
+<section id="relatorios" class="light" lang="pt-BR">
+<div class="split">
+<div class="txt">
+<p class="eyebrow">Área médica · Financeiro</p>
+<h2>Relatórios</h2>
+<ul>
+<li>Dois tipos: relatório financeiro e dados para a contabilidade.</li>
+<li>Período à escolha e formato sintético, analítico ou completo.</li>
+<li>Imprimir ou salvar em PDF, ou exportar em CSV.</li>
+</ul>
+<div class="who"><p class="who-l">Quem usa</p><p class="pill">Titular</p><p class="pill">Secretaria</p></div>
+</div>
+<img class="shot" src="img/s-f-relatorios.jpg" alt="Financeiro, aba Relatórios">
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Equipe e ajustes">
+<section id="equipe" class="light" lang="pt-BR">
+<p class="eyebrow">Área médica</p>
+<h2>Equipe e ajustes</h2>
+<p class="tag">Só a médica titular</p>
+<div class="duo">
+<div class="col">
+<img class="shot2" src="img/d-m-equipe.jpg" alt="Aba Acessos, com os perfis da equipe">
+<h3>Acessos</h3>
+<p class="cap">Perfis: médica titular, médico parceiro e secretaria. Novo acesso em um clique.</p>
+</div>
+<div class="col">
+<img class="shot2" src="img/d-m-equipe-agenda-online.jpg" alt="Aba Agenda online, com horários por unidade e dia">
+<h3>Agenda online</h3>
+<p class="cap">Horários por unidade e dia da semana, com bloqueio de datas. Há ainda Salas, Recibos e Atividade.</p>
+</div>
+</div>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Demonstração e uso real" data-demo>
+<section id="demo-real" class="light" lang="pt-BR">
+<p class="eyebrow">Alcance</p>
+<h2>Demonstração e uso real</h2>
+<div class="two">
+<div class="dbox dbox--a">
+<h3>Já funciona na demonstração</h3>
+<ul>
+<li>Mapa de sintomas, agendamento e checklist</li>
+<li>Área do paciente com código de demonstração</li>
+<li>Agenda, atendimento com cronômetro e prontuário</li>
+<li>Laudos e documentos a partir da ficha</li>
+<li>Financeiro, caixa, conciliação, recibos e relatórios</li>
+<li>Dados para a contabilidade em PDF ou CSV</li>
+</ul>
+</div>
+<div class="dbox dbox--b">
+<h3>Entra com o servidor</h3>
+<ul>
+<li>E-mail e WhatsApp automáticos ao paciente</li>
+<li>Dados guardados em banco, não só no navegador</li>
+<li>Login, senhas e permissões validados no servidor</li>
+<li>Envio automático do arquivo à contabilidade</li>
+<li>Laudo com apoio de inteligência artificial (a definir)</li>
+</ul>
+</div>
+</div>
+<p class="strip strip--bar">Nota fiscal: o sistema não emite. Ele gera os dados para a contabilidade emitir.</p>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+<div class="mn-frame" role="group" aria-label="Como testar" data-demo>
+<section id="testar" class="dark" lang="pt-BR">
+<p class="eyebrow">Demonstração</p>
+<h2>Como testar</h2>
+<table class="logins">
+<tr><th>Acesso</th><th>Entrar com</th><th>Senha ou código</th></tr>
+<tr><td>Médica titular</td><td>Dra. Aline Souza (ou CRM 24197 BA)</td><td>demo2026</td></tr>
+<tr class="alt"><td>Médico parceiro</td><td>Dr. Tiago Barreto (ou CRM 11111 BA)</td><td>demo2026</td></tr>
+<tr><td>Secretaria</td><td>Mariana Lopes (entra pelo nome)</td><td>demo2026</td></tr>
+<tr class="alt"><td>Área do paciente</td><td>vanessa.exemplo@exemplo.com</td><td>código 123456</td></tr>
+</table>
+<p class="strip strip--dark">Os dados da demonstração são fictícios e ficam apenas no navegador de quem testa.</p>
+
+<p class="foot">Manual do sistema · Dra. Aline Souza</p>
+<p class="pg"></p>
+</section>
+</div>
+</main>
+<noscript><p class="mn-noscript">Ative o JavaScript para ver o manual no tamanho da tela.</p></noscript>
+<script src="manual.js?v=20261225n" defer></script>
+</body>
+</html>

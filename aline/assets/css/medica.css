@@ -538,3 +538,7 @@ label.m-btn { cursor: pointer; }
 .m-nf__blank { border-bottom: 1px dotted #8A8170 !important; }
 @media (max-width: 640px) { .m-nf { overflow-x: auto; } .m-nf__t { min-width: 560px; } }
 @media print { body.is-printing .m-nf__t { font-size: 11px; } body.is-printing .m-nf__t tr { break-inside: avoid; } body.is-printing .m-sheet__wm { color: rgba(160, 40, 40, .22); } }
+
+/* ---------------- manual do sistema ---------------- */
+.m-manual { background: var(--m-card); border: 1px solid var(--m-line); border-radius: 20px; overflow: hidden; box-shadow: var(--m-shadow); }
+.m-manual__frame { display: block; width: 100%; height: clamp(520px, calc(100vh - 250px), 1100px); border: 0; background: #EDE8DA; }

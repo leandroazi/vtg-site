@@ -155,7 +155,8 @@
     { id: "pacientes", label: "Pacientes", icon: "users", who: ["titular", "parceiro", "secretaria"] },
     { id: "salas", label: "Salas", icon: "door", who: ["titular", "parceiro", "secretaria"] },
     { id: "financeiro", label: "Financeiro", icon: "wallet", who: ["titular", "secretaria"] },
-    { id: "equipe", label: "Equipe e ajustes", icon: "settings", who: ["titular"] }
+    { id: "equipe", label: "Equipe e ajustes", icon: "settings", who: ["titular"] },
+    { id: "manual", label: "Manual do sistema", icon: "book", who: ["titular", "parceiro", "secretaria"] }
   ];
   Med.profile = function () { return profile(Med.user); };
   Med.isDoctor = function () { return !!Med.user && Med.user.role === "medico"; };
