@@ -65,7 +65,7 @@ async function carregarPerfil(forcar = false) {
   // sessão anônima (de testes antigos) não entra: o portal pede login
   if (session?.user?.is_anonymous) { await sb.auth.signOut(); session = null; }
   user = session?.user || null;
-  if (!user) { papeis = []; perfilDe = null; limparCache(); return null; }
+  if (!user) { papeis = []; perfilDe = null; limparCache(); sessaoConsultas = []; escolhas = {}; return null; }
   if (!forcar && perfilDe === user.id) return user; // o perfil só é lido de novo quando a conta muda
   avisoLogin = ""; // entrou de novo: o aviso de inatividade já cumpriu o papel
   const { data } = await sb.from("papeis").select("papel");
@@ -474,26 +474,60 @@ async function vVendas() {
 // ====================== consulta de placa ======================
 const PLACA = /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/;
 let sessaoConsultas = [];
+let escolhas = {}; // placa → "media" ou o código FIPE confirmado; vale enquanto o portal está aberto
 // Aceita a resposta da função consultar-placa e o resultado que o app salva em consultas_salvas.
 function normPlaca(x) {
   if (!x) return null;
   const fp = typeof x.fipe === "object" && x.fipe ? x.fipe : null;
+  // Duas ou mais versões possíveis: a lista do servidor, a guardada pelo app ou, sem valor nenhum, os candidatos da tabela.
+  const novas = x.fipe_versoes || (x.fipe == null ? (x.fipe_candidatos || []).filter((c) => c.codigo) : []);
+  const versoes = novas.length > 1 ? novas : x.fipeVersoes || [];
   return { placa: x.placa || x.plate || "", marca: x.marca || x.brand || "", modelo: x.modelo || x.model || "", ano: x.ano || x.year || "", cor: x.cor || x.color || "", comb: x.combustivel || x.fuel || "",
     cidade: x.municipio || x.city || "", uf: x.uf || "", fipe: fp ? fp.valor : x.fipe, fipeRef: fp ? fp.referencia : x.fipeRef, fipeAnt: fp?.anterior?.valor ?? x.fipeAnteriorValor, fipeAntMes: fp?.anterior?.mes ?? x.fipeAnteriorMes,
     desatualizada: x.fipe_desatualizada ?? x.fipeDesatualizada, candidatos: x.fipe_candidatos || x.fipeCandidatos || [],
     anoModelo: x.ano_modelo || x.anoModelo, motor: x.motor, potencia: x.potencia, cilindradas: x.cilindradas, tipo: x.tipo || x.tipoVeiculo, carroceria: x.carroceria, origem: x.origem, lotacao: x.lotacao,
     placaAntiga: x.placa_antiga || x.placaAntiga, finalChassi: x.final_chassi || x.finalChassi,
-    media: x.fipeSource === "media" ? x.fipeVersoes || null : null };
+    versoes: versoes.length > 1 ? versoes : null, criterio: x.fipe_criterio || x.fipeCriterio || "", usaMedia: x.fipeSource === "media", escolha: x.fipeEscolha || null,
+    dosCandidatos: !x.fipe_versoes && novas.length > 1 };
+}
+const mediaDe = (v) => Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 100) / 100;
+const menorMaior = (l) => `Menor ${brl(Math.min(...l.map((v) => v.valor)))} · Maior ${brl(Math.max(...l.map((v) => v.valor)))}`;
+// Mesmas regras do aplicativo: até a confirmação vale a média; a comparação com o mês anterior só se todas as versões tiverem o valor.
+function comEscolha(p, c) {
+  const v = p.versoes.find((x) => x.codigo === c);
+  const ant = p.versoes.map((x) => x.anterior).filter(Boolean), todas = ant.length === p.versoes.length;
+  return { ...p, escolha: v || c === "media" ? c : null, usaMedia: !v, trocando: false,
+    fipe: v ? v.valor : mediaDe(p.versoes.map((x) => x.valor)),
+    fipeRef: v ? v.referencia : p.versoes.find((x) => x.referencia)?.referencia,
+    fipeAnt: v ? v.anterior?.valor : todas ? mediaDe(ant.map((a) => a.valor)) : null,
+    fipeAntMes: v ? v.anterior?.mes : todas ? ant[0].mes : null };
+}
+// Confirmação da versão: só na consulta feita aqui. A consulta salva é do aplicativo e a web não a altera.
+function blocoVersoes(p) {
+  if (!p.consulta || !p.versoes) return "";
+  if (p.escolha && !p.trocando) {
+    const v = p.versoes.find((x) => x.codigo === p.escolha);
+    return `<div class="item" style="margin-top:12px"><span style="flex:1">${v ? `Versão confirmada: <b>${esc(v.modelo)}</b> (${esc(v.codigo)})` : "Usando a média das versões."}</span><button type="button" class="sec sm" data-trocar>Trocar versão</button></div>`;
+  }
+  const linha = (v) => `<button type="button" class="sec" data-escolha="${esc(v.codigo)}" style="width:100%;justify-content:space-between;text-align:left;margin-top:8px"><span>${esc(v.modelo)}<br><span class="muted small">FIPE ${esc(v.codigo)}${v.referencia ? " · " + esc(v.referencia) : ""}</span></span><span style="white-space:nowrap">${p.escolha === v.codigo ? "✓ " : ""}${brl(v.valor)}</span></button>`;
+  return `<h3 style="margin-top:14px">Confirme a versão</h3>
+    <p class="muted small">O cadastro da placa não identifica a versão exata. ${p.versoes.length} versões da Tabela FIPE combinam com este veículo.</p>
+    <button type="button" data-escolha="media" style="width:100%;flex-direction:column;gap:2px;padding:14px">Inserir a média<span style="font-size:24px">${brl(mediaDe(p.versoes.map((v) => v.valor)))}</span><span class="small">${menorMaior(p.versoes)}</span></button>
+    <p class="muted small" style="margin:12px 0 0">Ou escolha a versão</p>${p.versoes.map(linha).join("")}`;
 }
 function cartaoPlaca(p) {
   const par = (k, v) => (v ? [k, esc(v)] : null);
   const dif = p.fipe && p.fipeAnt ? p.fipe - p.fipeAnt : null;
+  const media = p.usaMedia && p.versoes;
+  const sobMedia = media ? `<br><span class="muted small">${menorMaior(p.versoes)}${p.escolha ? "" : p.consulta ? "<br>Versão a confirmar" : "<br>Versão a confirmar no aplicativo"}</span>` : "";
   return `<div class="cartao"><div class="cab"><h2>${esc(p.placa)} · ${esc([p.marca, p.modelo].filter(Boolean).join(" ") || "Veículo")}</h2></div>
     ${kv([par("Ano", [p.ano, p.anoModelo && p.anoModelo !== p.ano ? "/ " + p.anoModelo : ""].filter(Boolean).join(" ")), par("Cor", p.cor), par("Combustível", p.comb), par("Município / UF", [p.cidade, p.uf].filter(Boolean).join(" / ")),
       par("Motor", p.motor), par("Potência", p.potencia), par("Cilindradas", p.cilindradas), par("Tipo", p.tipo), par("Carroceria", p.carroceria), par("Origem", p.origem), par("Lotação", p.lotacao),
       par("Final do chassi", p.finalChassi), par("Placa anterior", p.placaAntiga),
-      p.fipe ? [(p.media ? `Média FIPE de ${p.media.length} versões` : "Tabela FIPE") + (p.fipeRef ? ` (${esc(p.fipeRef)})` : ""), `<b>${brl(p.fipe)}</b>${dif != null ? ` <span class="${dif >= 0 ? "okt" : "badt"} small">${dif >= 0 ? "+" : ""}${brl(dif)} vs. ${esc(p.fipeAntMes || "mês anterior")}</span>` : ""}`] : null].filter(Boolean))}
-    ${p.media ? `<p class="muted small">Média simples das versões compatíveis com o cadastro: ${p.media.map((v) => `${esc(v.modelo)} (${esc(v.codigo)}) ${brl(v.valor)}`).join("; ")}. A placa não identifica a versão exata.</p>` : ""}
+      p.fipe ? [(media ? `Média FIPE de ${p.versoes.length} versões` : "Tabela FIPE") + (p.fipeRef ? ` (${esc(p.fipeRef)})` : ""), `<b>${brl(p.fipe)}</b>${dif != null ? ` <span class="${dif >= 0 ? "okt" : "badt"} small">${dif >= 0 ? "+" : ""}${brl(dif)} vs. ${esc(p.fipeAntMes || "mês anterior")}</span>` : ""}${sobMedia}`] : null].filter(Boolean))}
+    ${blocoVersoes(p)}
+    ${media ? `<p class="muted small" style="margin-top:12px">Média simples de ${p.versoes.length} versões da Tabela FIPE compatíveis com o cadastro: ${p.versoes.map((v) => `${esc(v.modelo)} (${esc(v.codigo)}) ${brl(v.valor)}`).join("; ")}. A placa não identifica a versão exata, e a média não é um valor publicado pela FIPE.${p.criterio ? " " + esc(p.criterio) : ""}</p>` : ""}
+    ${p.consulta && p.versoes && p.dosCandidatos ? '<p class="muted small">Para fixar a versão deste modelo nas próximas consultas, escolha no aplicativo.</p>' : ""}
     ${!p.fipe && p.candidatos.length ? `<h3 style="margin-top:12px">Versões possíveis na FIPE</h3>${p.candidatos.map((c) => `<div class="item"><span style="flex:1">${esc(c.modelo)}</span><span>${brl(c.valor)}</span></div>`).join("")}<p class="muted small">Escolha a versão no aplicativo para fixar o valor.</p>` : ""}
     ${p.desatualizada ? '<p class="muted small">A tabela FIPE não respondeu agora; o valor é o da última consulta.</p>' : ""}</div>`;
 }
@@ -506,7 +540,16 @@ async function vPlaca() {
       <div id="resultado"></div></div>
       <div class="cartao" style="margin-top:14px"><h2>Consultas salvas no aplicativo</h2><div id="salvas"><p class="muted">Carregando…</p></div></div>`;
   const resultado = $("#resultado"), aviso = $("#aviso");
-  const mostrar = (p) => { resultado.innerHTML = cartaoPlaca(p); };
+  const mostrar = (p) => {
+    resultado.innerHTML = cartaoPlaca(p);
+    for (const b of $$("[data-escolha]", resultado)) b.onclick = () => {
+      escolhas[p.placa] = b.dataset.escolha;
+      const n = comEscolha(p, b.dataset.escolha);
+      sessaoConsultas = sessaoConsultas.map((x) => (x.placa === n.placa ? n : x));
+      mostrar(n);
+    };
+    const trocar = $("[data-trocar]", resultado); if (trocar) trocar.onclick = () => mostrar({ ...p, trocando: true });
+  };
   if (sessaoConsultas[0]) mostrar(sessaoConsultas[0]);
   $("#pl").oninput = (ev) => { ev.target.value = ev.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); };
   $("#fp").onsubmit = async (ev) => {
@@ -519,7 +562,9 @@ async function vPlaca() {
         const st = error.context?.status;
         throw new Error(st === 400 ? "Placa inválida." : st === 404 ? "Placa não encontrada." : st === 429 ? "Limite diário de consultas atingido. Tente de novo amanhã." : st === 401 ? "Sua sessão expirou. Entre de novo." : "Consulta indisponível agora. Tente de novo em instantes.");
       }
-      const p = normPlaca(data); if (!p || !p.placa) throw new Error("Consulta indisponível agora. Tente de novo em instantes.");
+      let p = normPlaca(data); if (!p || !p.placa) throw new Error("Consulta indisponível agora. Tente de novo em instantes.");
+      p.consulta = true;
+      if (p.versoes) p = comEscolha(p, escolhas[p.placa]); // sem escolha guardada (ou fora da lista): média, a confirmar
       sessaoConsultas = [p, ...sessaoConsultas.filter((x) => x.placa !== p.placa)].slice(0, 10);
       mostrar(p);
     } catch (e) { msg(aviso, e.message); }
@@ -530,8 +575,9 @@ async function vPlaca() {
     if (minha !== gen) return;
     if (error) throw error;
     const lista = (data || []).map((r) => ({ r, p: normPlaca(r.resultado) })).filter((x) => x.p);
+    for (const { p } of lista) if (p.escolha) escolhas[p.placa] ??= p.escolha; // o que já foi confirmado no app vale aqui
     $("#salvas").innerHTML = lista.length ? `<div class="rolar"><table class="tabela"><thead><tr><th>Placa</th><th>Veículo</th><th>FIPE</th><th>Data</th><th></th></tr></thead><tbody>
-        ${lista.map((x, i) => `<tr><td><b>${esc(x.r.placa)}</b></td><td>${esc([x.p.marca, x.p.modelo, x.p.ano].filter(Boolean).join(" "))}</td><td>${x.p.fipe ? brl(x.p.fipe) : "—"}</td><td>${dataBR(x.r.consultado_em)}</td><td><button class="sec sm" data-v="${i}">Ver</button></td></tr>`).join("")}</tbody></table></div>` : vazio("Nenhuma consulta salva ainda.");
+        ${lista.map((x, i) => `<tr><td><b>${esc(x.r.placa)}</b></td><td>${esc([x.p.marca, x.p.modelo, x.p.ano].filter(Boolean).join(" "))}</td><td>${x.p.fipe ? brl(x.p.fipe) + (x.p.usaMedia ? ' <span class="muted small">média</span>' : "") : "—"}</td><td>${dataBR(x.r.consultado_em)}</td><td><button class="sec sm" data-v="${i}">Ver</button></td></tr>`).join("")}</tbody></table></div>` : vazio("Nenhuma consulta salva ainda.");
     for (const b of $$("[data-v]")) b.onclick = () => { mostrar(lista[Number(b.dataset.v)].p); resultado.scrollIntoView?.({ behavior: "smooth", block: "nearest" }); };
   } catch (e) { if (minha === gen) $("#salvas").innerHTML = vazio("Não foi possível carregar as consultas salvas."); }
 }
