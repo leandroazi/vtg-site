@@ -482,7 +482,8 @@ function normPlaca(x) {
     cidade: x.municipio || x.city || "", uf: x.uf || "", fipe: fp ? fp.valor : x.fipe, fipeRef: fp ? fp.referencia : x.fipeRef, fipeAnt: fp?.anterior?.valor ?? x.fipeAnteriorValor, fipeAntMes: fp?.anterior?.mes ?? x.fipeAnteriorMes,
     desatualizada: x.fipe_desatualizada ?? x.fipeDesatualizada, candidatos: x.fipe_candidatos || x.fipeCandidatos || [],
     anoModelo: x.ano_modelo || x.anoModelo, motor: x.motor, potencia: x.potencia, cilindradas: x.cilindradas, tipo: x.tipo || x.tipoVeiculo, carroceria: x.carroceria, origem: x.origem, lotacao: x.lotacao,
-    placaAntiga: x.placa_antiga || x.placaAntiga, finalChassi: x.final_chassi || x.finalChassi };
+    placaAntiga: x.placa_antiga || x.placaAntiga, finalChassi: x.final_chassi || x.finalChassi,
+    media: x.fipeSource === "media" ? x.fipeVersoes || null : null };
 }
 function cartaoPlaca(p) {
   const par = (k, v) => (v ? [k, esc(v)] : null);
@@ -491,7 +492,8 @@ function cartaoPlaca(p) {
     ${kv([par("Ano", [p.ano, p.anoModelo && p.anoModelo !== p.ano ? "/ " + p.anoModelo : ""].filter(Boolean).join(" ")), par("Cor", p.cor), par("Combustível", p.comb), par("Município / UF", [p.cidade, p.uf].filter(Boolean).join(" / ")),
       par("Motor", p.motor), par("Potência", p.potencia), par("Cilindradas", p.cilindradas), par("Tipo", p.tipo), par("Carroceria", p.carroceria), par("Origem", p.origem), par("Lotação", p.lotacao),
       par("Final do chassi", p.finalChassi), par("Placa anterior", p.placaAntiga),
-      p.fipe ? ["Tabela FIPE" + (p.fipeRef ? ` (${esc(p.fipeRef)})` : ""), `<b>${brl(p.fipe)}</b>${dif != null ? ` <span class="${dif >= 0 ? "okt" : "badt"} small">${dif >= 0 ? "+" : ""}${brl(dif)} vs. ${esc(p.fipeAntMes || "mês anterior")}</span>` : ""}`] : null].filter(Boolean))}
+      p.fipe ? [(p.media ? `Média FIPE de ${p.media.length} versões` : "Tabela FIPE") + (p.fipeRef ? ` (${esc(p.fipeRef)})` : ""), `<b>${brl(p.fipe)}</b>${dif != null ? ` <span class="${dif >= 0 ? "okt" : "badt"} small">${dif >= 0 ? "+" : ""}${brl(dif)} vs. ${esc(p.fipeAntMes || "mês anterior")}</span>` : ""}`] : null].filter(Boolean))}
+    ${p.media ? `<p class="muted small">Média simples das versões compatíveis com o cadastro: ${p.media.map((v) => `${esc(v.modelo)} (${esc(v.codigo)}) ${brl(v.valor)}`).join("; ")}. A placa não identifica a versão exata.</p>` : ""}
     ${!p.fipe && p.candidatos.length ? `<h3 style="margin-top:12px">Versões possíveis na FIPE</h3>${p.candidatos.map((c) => `<div class="item"><span style="flex:1">${esc(c.modelo)}</span><span>${brl(c.valor)}</span></div>`).join("")}<p class="muted small">Escolha a versão no aplicativo para fixar o valor.</p>` : ""}
     ${p.desatualizada ? '<p class="muted small">A tabela FIPE não respondeu agora; o valor é o da última consulta.</p>' : ""}</div>`;
 }
