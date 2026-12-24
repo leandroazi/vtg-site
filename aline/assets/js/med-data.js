@@ -221,6 +221,7 @@
     if (!f.date) throw fail("invalid", "Informe a data.");
     if (!f.description || !f.description.trim()) throw fail("invalid", "Descreva o lançamento.");
     var d = load(), x = f.id ? d.fin.filter(function (y) { return y.id === f.id; })[0] : null;
+    if (x) guardSent(x.id, "alterado");
     guardOpen(f.date); if (x) guardOpen(x.date);
     if (!x) { x = { id: uid(), ref: f.ref || "", created_by: actor.name }; d.fin.push(x); }
     x.date = f.date; x.type = f.type; x.category = f.category; x.description = f.description.trim().slice(0, 140); x.amount = amt; x.method = f.method || ""; x.status = f.status || "pago";
@@ -244,7 +245,7 @@
   }
   function delFin(id, actor) {
     if (!actor || actor.role === "medico" && !actor.admin) throw fail("unauthorized", "Sem permissão para o financeiro.");
-    var d = load(), cur = d.fin.filter(function (f) { return f.id === id; })[0]; if (cur) guardOpen(cur.date);
+    var d = load(), cur = d.fin.filter(function (f) { return f.id === id; })[0]; if (cur) { guardSent(id, "excluído"); guardOpen(cur.date); }
     d.fin = d.fin.filter(function (f) { return f.id !== id; }); d.bookings.forEach(function (b) { if (b.fin_id === id) b.fin_id = ""; }); save(); return true;
   }
 
@@ -461,6 +462,49 @@
     if (r.status === "cancelado") throw fail("invalid", "Este recibo já foi cancelado.");
     r.status = "cancelado"; r.cancelled_at = new Date().toISOString(); r.cancelled_by = actor.name; r.cancel_reason = reason.slice(0, 300); save(); return clone(r);
   }
+
+  /* ---------------- envios à contabilidade ----------------
+     Cada arquivo gerado para a contabilidade vira um "envio" numerado. Os recebimentos de um envio ativo
+     não voltam nas listas seguintes, para a contabilidade não emitir a mesma nota duas vezes. */
+  function ac(d) { d.acct_sends = d.acct_sends || []; d.acct_seq = d.acct_seq || {}; return d; }
+  function acctMap() {
+    var m = {}; ac(load()).acct_sends.forEach(function (e) { if (e.status === "ativo") e.rows.forEach(function (r) { m[r.id] = { id: e.id, number: e.number, at: e.created_at, by: e.by }; }); });
+    return m;
+  }
+  function guardSent(finId, verbo) {
+    var e = acctMap()[finId];
+    if (e) throw fail("sent", "Este recebimento já foi enviado à contabilidade (envio nº " + e.number + ") e não pode ser " + verbo + ". Se for preciso, a médica titular desfaz o envio em Financeiro > Contabilidade.");
+  }
+  function listAcctSends() { return clone(ac(load()).acct_sends.slice().sort(function (a, b) { return b.created_at.localeCompare(a.created_at) || b.seq - a.seq; })); }
+  function getAcctSend(id) { var e = ac(load()).acct_sends.filter(function (x) { return x.id === id; })[0]; return e ? clone(e) : null; }
+  function registerAcctSend(data, actor) {
+    if (!isFinActor(actor)) throw fail("unauthorized", "Sem permissão para registrar envios à contabilidade.");
+    var d = ac(load()), rows = (data.rows || []).slice(), today = U.todayISO(), seen = {};
+    if (!rows.length) throw fail("invalid", "Não há recebimentos para enviar.");
+    var map = acctMap();
+    rows.forEach(function (r) {
+      var f = d.fin.filter(function (x) { return x.id === r.id; })[0];
+      if (!f || f.type !== "receita" || f.status !== "pago") throw fail("invalid", "Um dos recebimentos não está mais disponível. Atualize a lista e tente de novo.");
+      if (seen[r.id]) throw fail("invalid", "Recebimento repetido na lista.");
+      seen[r.id] = true;
+      if (map[r.id]) throw fail("sent", "O recebimento de " + (r.name || "paciente") + " já foi enviado no envio nº " + map[r.id].number + ". Atualize a lista.");
+    });
+    var year = +today.slice(0, 4), seq = (d.acct_seq[year] || 0) + 1; d.acct_seq[year] = seq;
+    var snap = rows.map(function (r) { return { id: r.id, date: r.date, category: r.category, name: String(r.name || ""), doc: digits(r.doc), service: String(r.service || ""), method: String(r.method || ""), amount: r2(r.amount), receipt: String(r.receipt || "") }; });
+    var e = { id: uid(), seq: seq, year: year, number: year + "/" + ("00" + seq).slice(-3), created_at: new Date().toISOString(), day: today, by: actor.name, from: data.from, to: data.to, label: String(data.label || ""), msg: String(data.msg || "").slice(0, 240),
+      count: snap.length, total: r2(snap.reduce(function (t, x) { return t + x.amount; }, 0)), rows: snap, formats: data.format ? [data.format] : [], status: "ativo", undone_at: "", undone_by: "", undo_reason: "" };
+    d.acct_sends.push(e); save(); return clone(e);
+  }
+  function noteAcctFormat(id, format) {
+    var e = ac(load()).acct_sends.filter(function (x) { return x.id === id; })[0]; if (!e || e.formats.indexOf(format) > -1) return; e.formats.push(format); save();
+  }
+  function undoAcctSend(id, reason, actor) {
+    if (!isGestor(actor)) throw fail("unauthorized", "Só a médica titular desfaz um envio.");
+    reason = String(reason || "").trim(); if (reason.length < 3) throw fail("invalid", "Informe o motivo para desfazer o envio.");
+    var e = ac(load()).acct_sends.filter(function (x) { return x.id === id; })[0]; if (!e) throw fail("not_found", "Envio não encontrado.");
+    if (e.status !== "ativo") throw fail("invalid", "Este envio já foi desfeito.");
+    e.status = "desfeito"; e.undone_at = new Date().toISOString(); e.undone_by = actor.name; e.undo_reason = reason.slice(0, 300); save(); return clone(e);
+  }
   function reset() { db = null; store.del(KEY); load(); }
 
   window.MedDB = {
@@ -471,6 +515,7 @@
     dayTotals: dayTotals, totalsOf: totalsOf, closingOf: closingOf, listClosings: listClosings, closeDay: closeDay, reopenDay: reopenDay, autoClose: autoClose, pendingReviews: pendingReviews, confer: confer,
     reconOf: reconOf, reconList: reconList, saveRecon: saveRecon, matchStatement: matchStatement, applyStatement: applyStatement, sampleStatement: sampleStatement, closeLogOf: function () { return clone(load().closing_log); },
     receiptSettings: receiptSettings, saveReceiptSettings: saveReceiptSettings, receiptFor: receiptFor, getReceipt: getReceipt, listReceipts: listReceipts, issueReceipt: issueReceipt, cancelReceipt: cancelReceipt, validDoc: validDoc, fmtDoc: fmtDoc, digits: digits, finById: finById,
+    acctMap: acctMap, listAcctSends: listAcctSends, getAcctSend: getAcctSend, registerAcctSend: registerAcctSend, noteAcctFormat: noteAcctFormat, undoAcctSend: undoAcctSend,
     mins: mins, hhmm: hhmm, reset: reset, norm: norm
   };
 })();

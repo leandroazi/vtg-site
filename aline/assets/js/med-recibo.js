@@ -190,25 +190,27 @@
 
   /* ================= DADOS PARA A CONTABILIDADE (Financeiro > Contabilidade e Relatórios) ================= */
   function nfRows(P, L) {
+    var sm = D.acctMap();
     return D.finBetween(P.from, P.to).filter(function (f) { return f.type === "receita" && f.status === "pago"; }).sort(function (a, b) { return a.date.localeCompare(b.date) || (a.description || "").localeCompare(b.description || ""); }).map(function (f) {
       var c = ctxOfFin(f, L), rc = D.receiptFor(f.id);
-      return { id: f.id, date: f.date, category: f.category, name: rc ? rc.payer_name : c.payer_name, doc: D.digits(rc ? rc.payer_doc : c.payer_doc), service: rc ? rc.service : c.service, method: f.method || "", amount: r2(f.amount), receipt: rc ? rc.number : "" };
+      return { id: f.id, date: f.date, category: f.category, name: rc ? rc.payer_name : c.payer_name, doc: D.digits(rc ? rc.payer_doc : c.payer_doc), service: rc ? rc.service : c.service, method: f.method || "", amount: r2(f.amount), receipt: rc ? rc.number : "", sent: sm[f.id] || null };
     });
   }
   function fmtBR(v) { return r2(v).toFixed(2).replace(".", ","); }
   function csvEsc(v) { v = String(v == null ? "" : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
-  function nfCsv(P, rows, msg) {
+  function nfCsv(P, rows, msg, send) {
     var head = ["Item", "Data do recebimento", "Paciente (tomador)", "CPF/CNPJ", "Descrição do serviço", "Forma de pagamento", "Valor (R$)", "Recibo nº", "Nota fiscal nº (contabilidade)", "Observação"];
     var lines = rows.map(function (x, i) { return [i + 1, U.fmtShort(x.date), x.name || "", x.doc ? D.fmtDoc(x.doc) : "", x.service, x.method, fmtBR(x.amount), x.receipt, "", ""].map(csvEsc).join(";"); });
     var tot = rows.reduce(function (s, x) { return s + x.amount; }, 0);
     lines.push(["", "", "", "", "", "Total", fmtBR(tot), "", "", ""].map(csvEsc).join(";"));
     if (msg) lines.push(["", "Mensagem: " + msg, "", "", "", "", "", "", "", ""].map(csvEsc).join(";"));
+    if (send) lines.push(["", "Envio nº " + send.number + " · " + P.label + " · registrado em " + Med.dt(send.created_at), "", "", "", "", "", "", "", ""].map(csvEsc).join(";"));
     return "\ufeff" + head.map(csvEsc).join(";") + "\r\n" + lines.join("\r\n");
   }
-  function nfSheet(P, rows, msg) {
+  function nfSheet(P, rows, msg, send, preview) {
     var cfg = D.receiptSettings(), tot = r2(rows.reduce(function (s, x) { return s + x.amount; }, 0)), noDoc = rows.filter(function (x) { return !x.doc; }).length, sheet = h("article", { class: "m-report m-nf" });
     sheet.appendChild(h("header", { class: "m-report__head" },
-      h("div", null, h("small", null, EMIT_NAME + " · Gastroenterologia"), h("h2", null, "Dados para a contabilidade emitir as notas fiscais"), h("p", null, P.label)),
+      h("div", null, h("small", null, EMIT_NAME + " · Gastroenterologia"), h("h2", null, "Dados para a contabilidade emitir as notas fiscais"), h("p", null, P.label + (send ? " · Envio nº " + send.number : "") + (preview ? " · Prévia, envio não registrado" : ""))),
       h("p", { class: "m-report__meta" }, "Gerado em " + U.fmtShort(U.todayISO()) + " às " + Med.hm(new Date().toISOString()) + " por " + me() + (A.mode === "demo" ? " · Demonstração (dados fictícios)" : ""))));
     sheet.appendChild(h("p", { class: "m-nf__emit" }, h("b", null, "Prestador do serviço: "), EMIT_NAME + ", " + EMIT_CRM + (D.digits(cfg.doc) ? " · " + docLabel(cfg.doc) + " " + D.fmtDoc(cfg.doc) : "") + (cfg.address ? " · " + cfg.address : "")));
     sheet.appendChild(h("p", null, "Seguem os dados " + (rows.length === 1 ? "do recebimento abaixo" : "dos " + rows.length + " recebimentos abaixo") + ", no valor total de " + money(tot) + ", para a emissão das notas fiscais pela contabilidade."));
@@ -229,23 +231,58 @@
     return sheet;
   }
 
+  /* nome do arquivo gerado */
+  function fileBase(P, send) { return "dados-para-contabilidade" + (send ? "-envio-" + send.number.replace("/", "-") : "") + "-" + P.from + (P.to !== P.from ? "-a-" + P.to : ""); }
+
+  function undoDialog(e, after) {
+    Med.dialog("Desfazer o envio nº " + e.number + "?", function (b, close) {
+      var why = Med.input({ maxlength: 300, placeholder: "Ex.: o arquivo não chegou a ser enviado" });
+      b.appendChild(h("p", { class: "m-modal__text" }, "Voltam para a lista " + Med.plural(e.count, "recebimento", "recebimentos") + " deste envio, que poderão entrar em um novo arquivo. Use só se a contabilidade ainda não emitiu as notas, para não duplicar. O envio continua no histórico, marcado como desfeito."));
+      b.appendChild(Med.field("Motivo", why));
+      b.appendChild(h("div", { class: "m-modal__actions" }, btn("Voltar", { onclick: close }), btn("Desfazer envio", { cls: "m-btn--danger", onclick: function () {
+        try { D.undoAcctSend(e.id, why.value, Med.user); Med.toast("Envio desfeito. Os recebimentos voltaram para a lista."); close(); after(); } catch (x) { Med.err(x); }
+      } })));
+    });
+  }
+
   /* devolve o bloco dos dados para a contabilidade no período P ({ from, to, label }) */
   Med.nfRequest = function (P) {
-    var box = h("div", { class: "m-stack" }), st = { cats: {}, off: {}, msg: "" }, base = [], tblBox = h("div"), sumBox = h("div", { class: "m-stack" });
+    var box = h("div", { class: "m-stack" }), st = { cats: {}, off: {}, msg: "", reg: true, showSent: false }, L = null, base = [], sentRows = [];
+    var tblBox = h("div"), sumBox = h("div", { class: "m-stack" }), sentBox = h("div"), histBox = h("div");
     D.CAT_IN.forEach(function (c) { st.cats[c] = true; });
     box.appendChild(Med.empty("Carregando os recebimentos…", "hourglass"));
     function chosen() { return base.filter(function (x) { return st.cats[x.category] && !st.off[x.id]; }); }
+
+    /* gera o arquivo; se o registro estiver ligado, os recebimentos passam a constar como enviados */
+    function generate(fmt) {
+      var sel = chosen(), send = null; if (!sel.length) return;
+      if (st.reg) { try { send = D.registerAcctSend({ from: P.from, to: P.to, label: P.label, msg: st.msg, format: fmt, rows: sel }, Med.user); } catch (e) { Med.err(e); refresh(); return; } }
+      if (fmt === "pdf") Med.print(nfSheet(P, sel, st.msg, send, !st.reg), 700);
+      else Med.download(fileBase(P, send) + ".csv", nfCsv(P, sel, st.msg, send), "text/csv;charset=utf-8");
+      Med.toast(send ? "Envio nº " + send.number + " registrado com " + Med.plural(send.count, "recebimento", "recebimentos") + ". Eles não entram nos próximos arquivos." : "Arquivo gerado só como prévia. Nada foi registrado como enviado.");
+      if (send) { st.off = {}; refresh(); }
+    }
+    /* reabre um envio já registrado, sem registrar outro */
+    function reopen(e, fmt) {
+      var Q = { from: e.from, to: e.to, label: e.label };
+      if (fmt === "pdf") Med.print(nfSheet(Q, e.rows, e.msg, e, false), 700); else Med.download(fileBase(Q, e) + ".csv", nfCsv(Q, e.rows, e.msg, e), "text/csv;charset=utf-8");
+      try { D.noteAcctFormat(e.id, fmt); } catch (x) { }
+    }
+
     function drawSummary() {
       sumBox.innerHTML = ""; var sel = chosen(), tot = r2(sel.reduce(function (s, x) { return s + x.amount; }, 0)), noDoc = sel.filter(function (x) { return !x.doc; }).length;
       sumBox.appendChild(h("div", { class: "m-kpis m-kpis--sm" }, [Med.kpi("Recebimentos listados", String(sel.length), { icon: "file-text" }), Med.kpi("Valor total", money(tot), { icon: "cash" }), Med.kpi("Sem CPF ou CNPJ", String(noDoc), { icon: "alert-triangle", cls: noDoc ? "is-neg" : "" })]));
       if (noDoc) sumBox.appendChild(h("p", { class: "m-note m-note--flat" }, icon("alert-triangle"), "Para preencher o CPF, abra o recibo do pagamento ou a ficha do paciente. A contabilidade pode precisar desse dado."));
+      var reg = h("input", { type: "checkbox" }); reg.checked = st.reg; reg.addEventListener("change", function () { st.reg = reg.checked; drawSummary(); });
+      sumBox.appendChild(h("div", { class: "m-stack m-stack--tight" }, h("label", { class: "m-check" }, reg, "Registrar como enviado à contabilidade ao gerar o arquivo"),
+        h("small", { class: "m-mute" }, st.reg ? "Os recebimentos incluídos ficam marcados como enviados e não aparecem nos próximos arquivos, para a contabilidade não emitir a mesma nota duas vezes." : "Só prévia: nada é registrado e os recebimentos continuam na lista.")));
       sumBox.appendChild(h("div", { class: "m-btnrow" },
-        btn("Imprimir ou salvar em PDF", { cls: "m-btn--primary", icon: "printer", disabled: !sel.length, onclick: function () { Med.print(nfSheet(P, chosen(), st.msg), 700); } }),
-        btn("Exportar planilha (CSV)", { icon: "download-csv", disabled: !sel.length, onclick: function () { Med.download("dados-para-contabilidade-" + P.from + (P.to !== P.from ? "-a-" + P.to : "") + ".csv", nfCsv(P, chosen(), st.msg), "text/csv;charset=utf-8"); Med.toast("Planilha gerada. Abre no Excel e no Google Planilhas."); } })));
+        btn("Imprimir ou salvar em PDF", { cls: "m-btn--primary", icon: "printer", disabled: !sel.length, onclick: function () { generate("pdf"); } }),
+        btn("Exportar planilha (CSV)", { icon: "download-csv", disabled: !sel.length, onclick: function () { generate("csv"); } })));
     }
     function drawTable() {
       tblBox.innerHTML = ""; var list = base.filter(function (x) { return st.cats[x.category]; });
-      if (!list.length) { tblBox.appendChild(Med.empty("Nenhum valor recebido neste período e nas categorias marcadas.", "file-text")); return; }
+      if (!list.length) { tblBox.appendChild(sentRows.length && !base.length ? Med.empty("Tudo o que foi recebido neste período já foi enviado à contabilidade.", "check") : Med.empty("Nenhum valor recebido neste período e nas categorias marcadas.", "file-text")); return; }
       tblBox.appendChild(Med.table([
         { label: "Incluir", cell: function (x) { var c = h("input", { type: "checkbox", "aria-label": "Incluir " + (x.name || "recebimento") + " na lista" }); c.checked = !st.off[x.id]; c.addEventListener("change", function () { if (c.checked) delete st.off[x.id]; else st.off[x.id] = true; drawSummary(); }); return c; } },
         { label: "Data", cell: function (x) { return U.fmtShort(x.date); } },
@@ -255,8 +292,44 @@
         { label: "Valor", num: true, cell: function (x) { return h("b", { class: "m-amt" }, money(x.amount)); } }
       ], list, { label: "Recebimentos do período" }));
     }
+    /* o que já foi enviado neste período (fica fora da lista, para não duplicar) */
+    function drawSent() {
+      sentBox.innerHTML = ""; if (!sentRows.length) return;
+      var tot = r2(sentRows.reduce(function (s, x) { return s + x.amount; }, 0)), body = h("div", { class: "m-stack" });
+      body.appendChild(h("p", { class: "m-note m-note--flat" }, icon("check"), Med.plural(sentRows.length, "recebimento deste período já foi enviado", "recebimentos deste período já foram enviados") + " à contabilidade (" + money(tot) + ") e " + (sentRows.length === 1 ? "não aparece" : "não aparecem") + " na lista acima, para não duplicar notas."));
+      body.appendChild(h("div", { class: "m-btnrow" }, btn(st.showSent ? "Ocultar a lista" : "Ver os já enviados", { cls: "m-btn--xs", icon: st.showSent ? "eye-off" : "eye", onclick: function () { st.showSent = !st.showSent; drawSent(); } })));
+      if (st.showSent) body.appendChild(Med.table([
+        { label: "Data", cell: function (x) { return U.fmtShort(x.date); } },
+        { label: "Paciente", cell: function (x) { return h("b", null, x.name || "Não informado"); } },
+        { label: "Valor", num: true, cell: function (x) { return h("span", { class: "m-amt" }, money(x.amount)); } },
+        { label: "Envio", cell: function (x) { return Med.chip("nº " + x.sent.number, "done"); } },
+        { label: "Enviado em", cell: function (x) { return Med.dt(x.sent.at); } }
+      ], sentRows, { label: "Recebimentos já enviados" }));
+      sentBox.appendChild(Med.card("Já enviados à contabilidade neste período", body));
+    }
+    /* histórico de todos os envios */
+    function drawHist() {
+      histBox.innerHTML = ""; var list = D.listAcctSends(), titular = Med.profile() === "titular";
+      var body = !list.length ? Med.empty("Nenhum envio registrado ainda. Ao gerar o arquivo, o envio fica registrado aqui.", "file-text") : Med.table([
+        { label: "Envio", cell: function (x) { return h("b", null, "nº " + x.number); } },
+        { label: "Enviado em", cell: function (x) { return h("div", { class: "m-pt" }, h("span", null, Med.dt(x.created_at)), h("small", null, "por " + String(x.by).replace(" (demonstração)", ""))); } },
+        { label: "Período", cell: function (x) { return x.label; } },
+        { label: "Recebimentos", num: true, cell: function (x) { return h("div", { class: "m-pt" }, h("b", { class: x.status === "ativo" ? "m-amt" : "m-amt m-amt--off" }, money(x.total)), h("small", null, Med.plural(x.count, "recebimento", "recebimentos"))); } },
+        { label: "Situação", cell: function (x) { return x.status === "ativo" ? Med.chip("Enviado", "done") : h("div", { class: "m-pt" }, Med.chip("Desfeito", "bad"), h("small", null, U.fmtShort(x.undone_at.slice(0, 10)) + " · " + x.undo_reason)); } },
+        { label: "", cell: function (x) {
+          if (x.status !== "ativo") return h("span", { class: "m-mute" }, "—");
+          return h("div", { class: "m-actions" }, btn("PDF", { cls: "m-btn--xs", icon: "printer", onclick: function () { reopen(x, "pdf"); } }), btn("Planilha", { cls: "m-btn--xs", icon: "download-csv", onclick: function () { reopen(x, "csv"); } }),
+            titular ? btn("Desfazer", { cls: "m-btn--xs m-btn--danger-ghost", onclick: function () { undoDialog(x, refresh); } }) : null);
+        } }
+      ], list, { label: "Envios à contabilidade" });
+      histBox.appendChild(Med.card("Envios à contabilidade", body, { sub: "Cada arquivo gerado fica registrado. Os recebimentos de um envio não voltam nos próximos arquivos." }));
+    }
+    function refresh() {
+      var all = nfRows(P, L); base = all.filter(function (x) { return !x.sent; }); sentRows = all.filter(function (x) { return !!x.sent; });
+      drawTable(); drawSummary(); drawSent(); drawHist();
+    }
     Promise.all([D.ensureFinance(), lookups()]).then(function (res) {
-      base = nfRows(P, res[1]); box.innerHTML = "";
+      L = res[1]; box.innerHTML = "";
       var msg = Med.input({ maxlength: 240, placeholder: "Opcional. Ex.: emitir até o dia 10" }); msg.addEventListener("input", function () { st.msg = msg.value.trim(); });
       var cats = h("div", { class: "m-filters" }, D.CAT_IN.map(function (c) {
         var k = h("input", { type: "checkbox" }); k.checked = true; k.addEventListener("change", function () { st.cats[c] = k.checked; drawTable(); drawSummary(); });
@@ -264,11 +337,12 @@
       }));
       var pend = D.finBetween(P.from, P.to).filter(function (f) { return f.type === "receita" && f.status === "previsto"; }).length;
       box.appendChild(Med.card("Dados para a contabilidade", h("div", { class: "m-stack" },
-        h("p", { class: "m-note m-note--flat" }, icon("info"), "Lista os valores recebidos no período, um por linha, com os dados que a contabilidade precisa para emitir as notas fiscais. O sistema não emite nota fiscal: a emissão é da contabilidade, que define código do serviço, alíquota e retenções. Desmarque o que não precisa de nota." + (pend ? " " + Med.plural(pend, "valor previsto, ainda não recebido, não entra", "valores previstos, ainda não recebidos, não entram") + "." : "")),
+        h("p", { class: "m-note m-note--flat" }, icon("info"), "Lista os valores recebidos no período, um por linha, com os dados que a contabilidade precisa para emitir as notas fiscais. O sistema não emite nota fiscal: a emissão é da contabilidade, que define código do serviço, alíquota e retenções. Quem já foi enviado em um arquivo anterior não aparece de novo. Desmarque o que não precisa de nota." + (pend ? " " + Med.plural(pend, "valor previsto, ainda não recebido, não entra", "valores previstos, ainda não recebidos, não entram") + "." : "")),
         h("div", null, h("small", { class: "m-rctl__l" }, "Incluir categorias"), cats),
         Med.field("Mensagem para a contabilidade", msg)), { sub: P.label }));
-      box.appendChild(sumBox); box.appendChild(Med.card("Recebimentos do período", tblBox, { sub: "Marque os que entram no relatório" }));
-      drawTable(); drawSummary();
+      box.appendChild(sumBox); box.appendChild(Med.card("Recebimentos do período", tblBox, { sub: "Ainda não enviados. Marque os que entram no relatório" }));
+      box.appendChild(sentBox); box.appendChild(histBox);
+      refresh();
     });
     return box;
   };
