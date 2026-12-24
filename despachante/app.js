@@ -485,7 +485,15 @@ async function paginaPacote(token, P) {
   const rec = async (fn, args) => { const { error } = await sb.rpc(fn, { p_token: token, ...args }); if (error) return msg($("#aviso"), "Não foi possível salvar agora."); rotear(); };
   if ($("#av")) $("#av").onclick = () => rec("atualizar_pacote", { p_status: prox[0], p_nota: $("#nota").value || null });
   $("#spz").onclick = () => $("#prazo").value ? rec("atualizar_pacote", { p_prazo: $("#prazo").value }) : msg($("#aviso"), "Escolha uma data.");
-  $("#pa").onclick = () => $("#pt").value.trim() ? rec("adicionar_pendencia", { p_texto: $("#pt").value, p_urgente: $("#pu").checked }) : msg($("#aviso"), "Descreva a pendência.");
+  $("#pa").onclick = async (ev) => {
+    if (!$("#pt").value.trim()) return msg($("#aviso"), "Descreva a pendência.");
+    const botao = ev.currentTarget; botao.disabled = true;
+    const { data, error } = await sb.rpc("adicionar_pendencia", { p_token: token, p_texto: $("#pt").value, p_urgente: $("#pu").checked });
+    if (error) { botao.disabled = false; return msg($("#aviso"), "Não foi possível salvar agora."); }
+    const nova = (data?.pendencias || []).at(-1);   // avisa o celular do vendedor; a pendência já está salva
+    if (nova) sb.functions.invoke("enviar-push", { body: { envio_token: token, pendencia_id: nova.id } }).catch(() => {});
+    rotear();
+  };
   $("#da").onclick = async () => {
     const arq = $("#df").files[0];
     if (!arq) return msg($("#aviso"), "Escolha o arquivo.");
