@@ -378,15 +378,15 @@ async function carregarNaoLidas() {
   if (!error) naoLidas = new Set((data || []).map((m) => m.conversa_id));
 }
 function pintarAlertas() {
-  const jaVistos = vistos(), chegou = pacotes.some((p) => pacoteNovo(p, jaVistos));
+  const jaVistos = vistos(), novos = pacotes.filter((p) => pacoteNovo(p, jaVistos)).length, chegou = novos > 0;
   for (const a of document.querySelectorAll('.nav a[href="#/despachante/fila"], .tabbar a[href="#/despachante/fila"]')) {
     a.classList.toggle("piscando", chegou); a.title = chegou ? "Pacote novo na fila" : "";
   }
   const fila = document.querySelector('.nav a[href="#/despachante/fila"]');
-  if (fila && pacotes.length) {
+  if (fila) {   // o número é só dos pacotes novos, ainda não abertos
     let n = fila.querySelector(".badge");
-    if (!n) { n = document.createElement("span"); n.className = "badge"; fila.append(n); }
-    n.textContent = pacotes.length;
+    if (!novos) n?.remove();
+    else { if (!n) { n = document.createElement("span"); n.className = "badge"; fila.append(n); } n.textContent = novos; }
   }
   const resposta = pacotes.some(temRespostaNova), conversa = naoLidas.size > 0;
   // no celular a barra de baixo não tem "Pendências": o ponto da resposta vai no "Painel", onde está o aviso
@@ -415,7 +415,7 @@ async function conferirMensagens() {
     if (!(await carregarPacotes())) pacotes = lista;
     // mostra o pacote na fila ou no painel, sem atrapalhar quem está digitando ou com uma janela aberta
     const ocupado = document.querySelector("dialog[open]") || [...document.querySelectorAll(".conteudo input, .conteudo textarea")].some((i) => i.value);
-    if (!ocupado && /^#\/despachante(\/(painel|fila))?$/.test(location.hash)) return rotear();
+    if (!ocupado && /^#\/despachante(\/(painel|fila(\/hoje)?))?$/.test(location.hash)) return rotear();
   }
   pintarAlertas();
 }
@@ -428,6 +428,65 @@ const seloNova = '<span class="pill" style="background:var(--ok);border-color:tr
 const titPacote = (p) => [p.ficha?.veiculo?.marca, p.ficha?.veiculo?.modelo].filter(Boolean).join(" ") || "Veículo";
 const mesmoDia = (iso) => iso && new Date(iso).toDateString() === new Date().toDateString();
 
+// recortes usados pelas caixas e pelo resumo do painel (ex.: #/despachante/andamento/vencidos)
+const hojeISO = (mais = 0) => new Date(Date.now() + mais * 86400000).toLocaleDateString("en-CA", { timeZone: "America/Bahia" });
+const emAberto = (p) => p.status !== "concluido";
+const prazoDe = (p) => String(p.prazo || "").slice(0, 10);
+const RECORTES = {
+  hoje: ["recebidos hoje", (p) => mesmoDia(p.recebido_em)],
+  recebido: ["a conferir", (p) => p.status === "recebido"],
+  conferido: ["documentos conferidos", (p) => p.status === "conferido"],
+  vistoria: ["em vistoria", (p) => p.status === "vistoria"],
+  protocolado: ["protocolados", (p) => p.status === "protocolado"],
+  vencidos: ["prazo vencido", (p) => emAberto(p) && prazoDe(p) !== "" && prazoDe(p) < hojeISO()],
+  vence7: ["prazo nos próximos 7 dias", (p) => emAberto(p) && prazoDe(p) >= hojeISO() && prazoDe(p) <= hojeISO(7)],
+  semprazo: ["sem prazo definido", (p) => emAberto(p) && !prazoDe(p)],
+  semvalor: ["sem valor enviado", (p) => emAberto(p) && p.valor == null],
+  mes: ["concluídas neste mês", (p) => !!p.concluido_em && String(dt(p.concluido_em, { year: "numeric", month: "2-digit" })) === String(dt(new Date().toISOString(), { year: "numeric", month: "2-digit" }))],
+};
+// caixa do painel: vira link quando há o que abrir
+function caixaPainel(rotulo, numero, detalhe, destino, temAtividade, classe = "") {
+  const dentro = `<div class="l">${rotulo}</div><div class="v">${numero}</div><div class="s ${classe}">${detalhe}</div>`;
+  return temAtividade ? `<a class="kpi liga" href="#/despachante/${destino}">${dentro}</a>` : `<div class="kpi">${dentro}</div>`;
+}
+function resumoPainel(conc) {
+  const conta = (k) => pacotes.filter(RECORTES[k][1]).length;
+  const etapa = STATUS.map(([id, , nome]) => ({ id, nome, n: pacotes.filter((p) => p.status === id).length }));
+  const maior = Math.max(1, ...etapa.map((e) => e.n));
+  const faixas = etapa.map((e) => {
+    const dentro = `<span>${e.nome}</span><span class="trilho"><span class="barra" style="width:${(e.n / maior) * 100}%"></span></span><b class="num">${e.n}</b>`;
+    return e.n ? `<a class="faixa" href="#/despachante/${e.id === "concluido" ? "concluidas" : "andamento/" + e.id}">${dentro}</a>` : `<div class="faixa">${dentro}</div>`;
+  }).join("");
+
+  const linha = (cor, rotulo, n, destino, valor) => {
+    const dentro = `<span class="dot ${cor}"></span><span style="flex:1">${rotulo}</span>${valor != null ? `<b>${valor}</b>` : ""}<span class="pill">${n}</span>`;
+    return n ? `<a class="item liga" href="#/despachante/${destino}">${dentro}</a>` : `<div class="item apagado">${dentro}</div>`;
+  };
+  const mesAno = (d) => d.toLocaleDateString("en-CA", { timeZone: "America/Bahia" }).slice(0, 7);
+  const mesDe = (iso) => mesAno(new Date(iso));
+  const comValor = (s) => pacotes.filter((p) => p.valor != null && p.valor_status === s);
+  const soma = (l) => reais(l.reduce((t, p) => t + Number(p.valor), 0));
+  const aprovMes = comValor("aprovado").filter((p) => p.valor_resposta_em && mesDe(p.valor_resposta_em) === mesAno(new Date()));
+  const aguardando = comValor("aguardando"), recusados = comValor("recusado");
+
+  const meses = [...Array(6)].map((_, i) => { const d = new Date(); d.setDate(15); d.setMonth(d.getMonth() - (5 - i)); return d; });
+  const porMes = meses.map((d) => ({ rot: d.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""), ano: d.getFullYear(), n: conc.filter((p) => p.concluido_em && mesDe(p.concluido_em) === mesAno(d)).length }));
+  const teto = Math.max(1, ...porMes.map((m) => m.n));
+  const dias = conc.filter((p) => p.concluido_em && p.recebido_em).map((p) => (new Date(p.concluido_em) - new Date(p.recebido_em)) / 86400000);
+  const media = dias.length ? Math.max(0, dias.reduce((a, b) => a + b, 0) / dias.length) : null;
+
+  return `<div class="resumo">
+    <div class="cartao"><div class="cab"><h2>Processos por etapa</h2><span class="muted small">${pacotes.length} no total</span></div>${faixas}</div>
+    <div class="cartao"><div class="cab"><h2>Prazos e atenção</h2></div>
+      ${linha("r", "Prazo vencido", conta("vencidos"), "andamento/vencidos")}${linha("a", "Vence em até 7 dias", conta("vence7"), "andamento/vence7")}${linha("n", "Sem prazo definido", conta("semprazo"), "andamento/semprazo")}${linha("n", "Sem valor enviado", conta("semvalor"), "andamento/semvalor")}</div>
+    <div class="cartao"><div class="cab"><h2>Financeiro</h2><a href="#/despachante/cobrancas">Ver cobranças →</a></div>
+      ${linha("g", "Aprovado neste mês", aprovMes.length, "cobrancas", soma(aprovMes))}${linha("a", "Aguardando aprovação", aguardando.length, "cobrancas", soma(aguardando))}${linha("r", "Recusado", recusados.length, "cobrancas", soma(recusados))}
+      <p class="muted small" style="margin:10px 0 0">Valores dos serviços. O pagamento é acertado fora do VTG.</p></div>
+    <div class="cartao"><div class="cab"><h2>Concluídas por mês</h2><span class="muted small">Tempo médio: ${media == null ? "—" : media < 1 ? "menos de 1 dia" : Math.round(media) + " dia(s)"}</span></div>
+      <div class="colunas" role="group" aria-label="Transferências concluídas nos últimos 6 meses">${porMes.map((m) => `<div class="col" tabindex="0" data-tip="${m.rot}/${m.ano}: ${m.n} concluída(s)" aria-label="${m.rot} ${m.ano}: ${m.n} concluída(s)">
+        <div class="area">${m.n ? `<span class="num">${m.n}</span><span class="barra" style="height:${Math.max(4, (m.n / teto) * 80)}%"></span>` : ""}</div><span class="mes">${m.rot}</span></div>`).join("")}</div></div></div>`;
+}
+
 function etapas(status) {
   const i = STATUS.findIndex((s) => s[0] === status);
   return `<div class="etapas">${STATUS.map((s, k) => `<div class="etapa ${k < i || status === "concluido" ? "feito" : k === i ? "atual" : ""}"><span class="c">${k < i || status === "concluido" ? "✓" : ""}</span>${s[1]}</div>`).join("")}</div>`;
@@ -437,7 +496,7 @@ function cartaoPacote(p) {
   const pend = abertas(p).length;
   return `<div class="pacote"><div class="corpo"><div class="foto">${f && fotoUrl[f] ? `<img src="${esc(fotoUrl[f])}" alt="">` : "Sem foto"}</div>
     <div class="info"><b>${esc(titPacote(p))}</b><div>${esc(v.placa || "")}</div><div class="muted">Vendedor: ${esc(p.ficha?.emissor?.nome || "—")}</div><div class="muted">Comprador: ${esc(c.nome || "—")}</div>
-    <div style="margin-top:6px"><span class="badge-st ${stCor(p.status)}" style="font-size:12px;padding:3px 10px">${stRot(p.status)}</span> ${temRespostaNova(p) ? seloNova : ""} ${pacoteNovo(p, vistos()) ? seloNova.replace("resposta nova", "pacote novo") : ""}</div>
+    <div class="selos"><span class="badge-st ${stCor(p.status)}" style="font-size:12px;padding:3px 10px">${stRot(p.status)}</span>${temRespostaNova(p) ? seloNova : ""}${pacoteNovo(p, vistos()) ? seloNova.replace("resposta nova", "pacote novo") : ""}</div>
     <div class="muted" style="margin-top:4px">Prazo: ${p.prazo ? dia(p.prazo) : "não definido"}</div><div class="muted">Valor: ${p.valor != null ? `${reais(p.valor)} · ${SIT_VALOR[p.valor_status][1].toLowerCase()}` : "não informado"}</div></div></div>
     <div class="acoes"><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Abrir pacote</a><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Pendências${pend ? " (" + pend + ")" : ""}</a></div></div>`;
 }
@@ -520,11 +579,11 @@ async function despachante(sub, arg) {
   await carregarNaoLidas();
   const emAnd = pacotes.filter((p) => p.status !== "concluido"), conc = pacotes.filter((p) => p.status === "concluido");
   const pendAll = pacotes.flatMap((p) => abertas(p).map((x) => ({ ...x, p })));
-  const nav = NAV_D.map((n) => { const m = [...n]; if (n[0] === "fila") m[4] = pacotes.length || ""; if (n[0] === "pendencias") m[4] = pendAll.length || ""; if (n[0] === "solicitacoes") m[4] = pendentesVinc().length || ""; if (n[0] === "cobrancas") m[4] = pacotes.filter((p) => p.valor_status === "aguardando").length || ""; return m; });
+  const nav = NAV_D.map((n) => { const m = [...n]; if (n[0] === "pendencias") m[4] = pendAll.length || ""; if (n[0] === "solicitacoes") m[4] = pendentesVinc().length || ""; if (n[0] === "cobrancas") m[4] = pacotes.filter((p) => p.valor_status === "aguardando").length || ""; return m; });
   const P = (o) => portal({ perfil: "despachante", nav, ...o });
   if (sub === "painel") {
     const hoje = pacotes.filter((p) => mesmoDia(p.recebido_em)), hojeOk = hoje.filter((p) => p.status === "concluido").length;
-    const mes = conc.filter((p) => p.concluido_em && new Date(p.concluido_em).getMonth() === new Date().getMonth() && new Date(p.concluido_em).getFullYear() === new Date().getFullYear());
+    const mes = conc.filter(RECORTES.mes[1]);
     const urg = pendAll.filter((x) => x.urgente).length, aguard = pacotes.filter((p) => p.status === "recebido").length;
     pendAll.sort((a, b) => new Date(b.em) - new Date(a.em));
     P({ ativo: "painel", titulo: "Painel do despachante", sub: "Acompanhe transferências, pacotes e pendências.", corpo: `
@@ -533,26 +592,28 @@ async function despachante(sub, arg) {
       ${cartaoCodigo()}
       <div class="banner"><span class="ico">${ico("box", 34)}</span><div class="t"><b>Fila de pacotes</b><span class="muted">Pacotes recebidos e documentação pendente.</span></div><a class="btn" href="#/despachante/fila">Ver fila completa</a></div>
       <div class="kpis">
-        <div class="kpi"><div class="l">Pacotes hoje</div><div class="v">${hoje.length}</div><div class="s ok">${hojeOk} completos</div></div>
-        <div class="kpi"><div class="l">Em andamento</div><div class="v">${emAnd.length}</div><div class="s">${aguard} aguardando conferência</div></div>
-        <div class="kpi"><div class="l">Pendências</div><div class="v">${pendAll.length}</div><div class="s ${urg ? "bad" : ""}">${urg} urgentes</div></div>
-        <div class="kpi"><div class="l">Concluídas no mês</div><div class="v">${mes.length}</div><div class="s">${conc.length} no total</div></div></div>
+        ${caixaPainel("Pacotes hoje", hoje.length, `${hojeOk} completos`, "fila/hoje", hoje.length, "ok")}
+        ${caixaPainel("Em andamento", emAnd.length, `${aguard} aguardando conferência`, "andamento", emAnd.length)}
+        ${caixaPainel("Pendências", pendAll.length, `${urg} urgentes`, "pendencias", pendAll.length, urg ? "bad" : "")}
+        ${caixaPainel("Concluídas no mês", mes.length, `${conc.length} no total`, mes.length ? "concluidas/mes" : "concluidas", conc.length)}</div>
+      ${resumoPainel(conc)}
       <div class="cards3">
         <div class="cartao"><div class="cab"><h2>Pendências recentes</h2><a href="#/despachante/pendencias">Ver todas →</a></div>${pendAll.slice(0, 4).map((x) => `<a class="item" style="color:inherit;text-decoration:none" href="#/despachante/pacote/${x.p.token}"><span class="dot ${x.urgente ? "r" : "a"}"></span><b>${esc(titPacote(x.p))}</b><span class="muted" style="flex:1">${esc(x.texto)}</span>${x.resposta_nova ? seloNova : ""}<span class="muted small">${dt(x.em, { timeStyle: "short" })}</span></a>`).join("") || '<p class="muted">Nenhuma pendência aberta.</p>'}</div>
         <div class="cartao"><div class="cab"><h2>Nova cobrança</h2><a href="#/despachante/cobrancas">Ver cobranças →</a></div><p class="muted">Envie o valor do serviço e taxas para aprovação do vendedor. ${pacotes.filter((p) => p.valor_status === "aguardando").length} aguardando resposta.</p><button class="sec" id="nc">Nova cobrança</button></div>
         <div class="cartao"><div class="cab"><h2>Checklist</h2></div><p class="muted">Conferir documentos e etapas da transferência.</p><button class="sec" id="ck">Abrir checklist</button></div></div>
       <div class="cartao"><div class="cab"><h2>Pacotes em andamento <span class="pill">${emAnd.length} processos</span></h2><a href="#/despachante/andamento">Ver todos →</a></div>
-        <div class="pacotes">${emAnd.slice(0, 3).map(cartaoPacote).join("") || '<p class="muted">Nenhum pacote em andamento. Em “Fila de pacotes”, cole o link recebido do vendedor.</p>'}</div></div>
-      <div class="cartao" style="margin-top:16px"><div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap"><h2 style="margin:0">Etapas da transferência</h2>${etapas("conferido")}</div></div>` });
+        <div class="pacotes">${emAnd.slice(0, 3).map(cartaoPacote).join("") || '<p class="muted">Nenhum pacote em andamento. Em “Fila de pacotes”, cole o link recebido do vendedor.</p>'}</div></div>` });
     ligarCodigo();
     $("#nc").onclick = novaCobranca;
     $("#ck").onclick = () => modal(`<h2>Checklist da transferência</h2><ul style="line-height:1.9;padding-left:18px"><li>CNH do vendedor e do comprador</li><li>Comprovante de endereço do comprador</li><li>CRV / ATPV-e assinado</li><li>Dados do veículo conferidos (placa, chassi, Renavam)</li><li>Débitos e multas verificados</li><li>Vistoria, quando exigida</li><li>Taxas e comprovantes de pagamento</li><li>Protocolo registrado</li></ul>`);
     return;
   }
   if (sub === "fila" || sub === "andamento" || sub === "concluidas") {
-    const lista = sub === "fila" ? pacotes : sub === "andamento" ? emAnd : conc;
+    const recorte = RECORTES[arg];
+    const lista = (sub === "fila" ? pacotes : sub === "andamento" ? emAnd : conc).filter(recorte ? recorte[1] : () => true);
     const tit = { fila: "Fila de pacotes", andamento: "Em andamento", concluidas: "Transferências concluídas" }[sub];
-    P({ ativo: sub, titulo: tit, sub: `${lista.length} pacote(s)`, corpo: `
+    P({ ativo: sub, titulo: tit, sub: `${lista.length} pacote(s)${recorte ? " · " + recorte[0] : ""}`, corpo: `
+      ${recorte ? `<p style="margin-top:0"><a href="#/despachante/${sub}">← Ver todos</a></p>` : ""}
       ${sub === "fila" ? `<div class="cartao" style="margin-bottom:16px"><h2>Receber pacote</h2><p class="muted small">Cole o link ou o código enviado pelo vendedor.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="lk" style="flex:1;min-width:220px" placeholder="https://…?d=… ou código"><button id="rc">Receber</button></div><div id="aviso"></div></div>` : ""}
       <div class="pacotes">${lista.map(cartaoPacote).join("") || '<div class="cartao muted">Nada por aqui ainda.</div>'}</div>` });
     if (sub === "fila") { $("#rc").onclick = () => receber($("#lk").value); try { const t = sessionStorage.getItem("giro_pacote"); if (t) { $("#lk").value = t; sessionStorage.removeItem("giro_pacote"); } } catch {} }
