@@ -1,6 +1,6 @@
 // VTG · portal web. Todas as permissões são verificadas no banco (RLS + funções); a tela só reflete o resultado.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
-import { numeroRecibo, desenharRecibo, pdfDeJpeg, MAX_ITENS } from "./recibo.js?v=24";
+import { numeroRecibo, desenharRecibo, pdfDeJpeg, carregarLogos, MAX_ITENS } from "./recibo.js?v=25";
 
 // Endereço e chave pública do projeto (não são segredos)
 const BASE = "https://qcvjxcxqnqolsmgrbias.supabase.co";
@@ -410,14 +410,19 @@ function desfazerPagamento(p, x) {
   };
 }
 // itens: pagamentos (com o processo em .p) que entram no mesmo recibo
-function emitirRecibo(itens) {
+async function emitirRecibo(itens) {
   if (!itens.length) return;
   if (new Set(itens.map((x) => x.p.usuario_id)).size > 1) return modal('<h2>Um recibo por vendedor</h2><p class="muted">Marque apenas pagamentos do mesmo vendedor.</p>');
   if (itens.length > MAX_ITENS) return modal(`<h2>Muitos pagamentos</h2><p class="muted">Cabem até ${MAX_ITENS} pagamentos em cada recibo.</p>`);
   itens = [...itens].sort((a, b) => new Date(a.pago_em) - new Date(b.pago_em));
   const numero = numeroRecibo(itens.map((x) => x.id)), nomeDoc = "Recibo " + numero;
+  const { data: cpf, error: semCpf } = await sb.rpc("despachante_meu_cpf");
+  if (semCpf || !cpf) return modal('<h2>Recibo</h2><p class="muted">Não foi possível buscar o seu CPF agora. Tente de novo em instantes.</p>');
+  const cpfRecibo = String(cpf).replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+  const logos = await carregarLogos();
   const folha = desenharRecibo({
-    numero, emissor: escritorio || {}, responsavel: { nome: identidade?.nome, cpf: identidade?.cpf_mascarado }, vendedor: vendedorNome(itens[0].p), total: somaDe(itens),
+    logos, emissao: new Date().toLocaleDateString("pt-BR", { timeZone: "America/Bahia" }),
+    numero, emissor: escritorio || {}, responsavel: { nome: identidade?.nome, cpf: cpfRecibo }, vendedor: vendedorNome(itens[0].p), total: somaDe(itens),
     hoje: new Date().toLocaleDateString("pt-BR", { timeZone: "America/Bahia", day: "numeric", month: "long", year: "numeric" }),
     itens: itens.map((x) => ({ data: dt(x.pago_em, { dateStyle: "short" }), placa: x.p.ficha?.veiculo?.placa || "", veiculo: titPacote(x.p), descricao: x.descricao || "Serviço de despachante", forma: x.forma, valor: x.valor })),
   }, document.createElement("canvas"));
@@ -497,19 +502,19 @@ function periodoRel() {
   return ["", ""];
 }
 // uma linha por pagamento recebido e uma por valor ainda em aberto ou recusado
-function linhasRel() {
+function linhasRel(todasSituacoes) {
   const base = (p, x) => ({ p, placa: p.ficha?.veiculo?.placa || "", veiculo: titPacote(p), vendedor: vendedorNome(p), descricao: x.descricao || "Serviço de despachante", valor: Number(x.valor), forma: x.forma || "" });
   const [de, ate] = periodoRel();
   return pacotes.flatMap((p) => {
     const l = pagosDe(p).map((x) => ({ ...base(p, x), data: diaBahia(x.pago_em), sit: "pago" }));
     const atual = (sit, quando) => l.push({ ...base(p, { valor: p.valor, descricao: p.valor_descricao }), data: diaBahia(quando), sit });
     if (p.valor != null) {
-      if (aReceber(p)) atual("receber", p.valor_resposta_em);
+      if (aReceber(p)) atual("receber", p.valor_resposta_em || p.valor_em);
       else if (p.valor_status === "aguardando") atual("aguardando", p.valor_em);
-      else if (p.valor_status === "recusado") atual("recusado", p.valor_resposta_em);
+      else if (p.valor_status === "recusado") atual("recusado", p.valor_resposta_em || p.valor_em);
     }
     return l;
-  }).filter((x) => (!de || x.data >= de) && (!ate || x.data <= ate) && (!filtroRel.situacao || x.sit === filtroRel.situacao))
+  }).filter((x) => (!de || x.data >= de) && (!ate || x.data <= ate) && (todasSituacoes || !filtroRel.situacao || x.sit === filtroRel.situacao))
     .sort((a, b) => a.data.localeCompare(b.data));
 }
 function baixarPlanilha(linhas) {
@@ -523,21 +528,59 @@ function baixarPlanilha(linhas) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const curto = (n) => (n >= 1000 ? "R$ " + (n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : reais(n).replace(",00", ""));
+// seis meses até o fim do período (nunca no futuro); os meses do período ficam em destaque
+function graficoMeses(de, ate) {
+  const hoje = hojeISO(), fim = ate && ate < hoje ? ate : hoje, ano = +fim.slice(0, 4), mes = +fim.slice(5, 7), pagos = todosPagos();
+  const meses = [...Array(6)].map((_, i) => {
+    const ch = new Date(Date.UTC(ano, mes - 6 + i, 1)).toISOString().slice(0, 7), l = pagos.filter((x) => diaBahia(x.pago_em).startsWith(ch));
+    return { ch, total: somaDe(l), n: l.length, dentro: (!de || ch >= de.slice(0, 7)) && (!ate || ch <= ate.slice(0, 7)) };
+  });
+  const teto = Math.max(1, ...meses.map((x) => x.total)), maior = meses.reduce((a, b) => (b.total > a.total ? b : a));
+  return `<div class="colunas" role="group" aria-label="Valor recebido por mês">${meses.map((x, i) => {
+    const nome = MESES[+x.ch.slice(5) - 1], dica = `${nome}/${x.ch.slice(0, 4)}: ${reais(x.total)} em ${x.n} pagamento(s)`;
+    return `<div class="col${x.dentro ? "" : " fora"}" tabindex="0" data-tip="${dica}" aria-label="${dica}"><div class="area">${x.total ? `<span class="num${x === maior || i === 5 ? "" : " so-print"}">${curto(x.total)}</span><span class="barra" style="height:${Math.max(3, (x.total / teto) * 80)}%"></span>` : ""}</div><span class="mes">${nome}</span></div>`;
+  }).join("")}</div>`;
+}
+// como os valores do período se dividem
+function graficoSituacao(linhas) {
+  const partes = Object.entries(SIT_REL).map(([k, [cor, rot]]) => { const l = linhas.filter((x) => x.sit === k); return { k, cor, rot, n: l.length, total: somaDe(l) }; });
+  const soma = somaDe(linhas);
+  if (!soma) return '<p class="muted">Nada neste período.</p>';
+  const fraco = (k) => (filtroRel.situacao && filtroRel.situacao !== k ? " fraco" : "");
+  return `<div class="pilha">${partes.filter((x) => x.total).map((x) => `<span class="tip ${x.cor}${fraco(x.k)}" style="flex:${x.total}" tabindex="0" data-tip="${x.rot}: ${reais(x.total)}" aria-label="${x.rot}: ${reais(x.total)}"></span>`).join("")}</div>
+    ${partes.map((x) => `<div class="leg${fraco(x.k)}"><i class="${x.cor}"></i><span>${x.rot} <span class="muted small">(${x.n})</span></span><b>${reais(x.total)}</b><span class="muted small">${Math.round((x.total / soma) * 100)}%</span></div>`).join("")}`;
+}
+function graficoVendedores(linhas) {
+  const soma = new Map();
+  for (const x of linhas) { const k = x.p.usuario_id || x.vendedor, v = soma.get(k) || { nome: x.vendedor, total: 0 }; v.total += x.valor; soma.set(k, v); }
+  let lista = [...soma.values()].sort((a, b) => b.total - a.total);
+  if (lista.length > 6) lista = [...lista.slice(0, 5), { nome: `Outros ${lista.length - 5} vendedores`, total: lista.slice(5).reduce((t, x) => t + x.total, 0) }];
+  const teto = Math.max(1, ...lista.map((x) => x.total));
+  return lista.map((x) => `<div class="vend"><span class="nome">${esc(x.nome)}</span><span><span class="barra" style="width:${(x.total / teto) * 100}%"></span></span><b>${reais(x.total)}</b></div>`).join("") || '<p class="muted">Nada neste período.</p>';
+}
 function paginaRelatorios(P) {
-  const linhas = linhasRel(), [de, ate] = periodoRel();
+  const linhas = linhasRel(), doPeriodo = linhasRel(true), [de, ate] = periodoRel();
   const periodo = de || ate ? `${de ? dataBR(de) : "início"} a ${ate ? dataBR(ate) : "hoje"}` : "todo o período";
   const opc = (atual, lista) => lista.map(([v, r]) => `<option value="${v}"${v === atual ? " selected" : ""}>${r}</option>`).join("");
-  const total = (s) => { const l = linhas.filter((x) => x.sit === s); return `<div class="kpi"><div class="l">${SIT_REL[s][1]}</div><div class="v">${reais(somaDe(l))}</div><div class="s">${l.length} lançamento(s)</div></div>`; };
-  P({ ativo: "relatorios", titulo: "Relatórios", sub: "Relatório financeiro dos seus serviços.", corpo: `
+  const total = (s) => { const l = doPeriodo.filter((x) => x.sit === s); return `<div class="kpi k-${SIT_REL[s][0]}"><div class="l">${SIT_REL[s][1]}</div><div class="v">${reais(somaDe(l))}</div><div class="s">${l.length} lançamento(s)</div></div>`; };
+  const porVendedor = filtroRel.situacao ? linhas : linhas.filter((x) => x.sit === "pago" || x.sit === "receber");
+  const somados = filtroRel.situacao ? linhas : linhas.filter((x) => x.sit !== "recusado");
+  P({ ativo: "relatorios", titulo: "Relatórios", sub: "Painel e lançamentos dos seus serviços.", corpo: `<div class="rel">
     <div class="cartao noprint" style="margin-bottom:14px"><div class="filtros-rel">
       <div><label>Período</label><select id="rp">${opc(filtroRel.periodo, [["mes", "Este mês"], ["anterior", "Mês passado"], ["ano", "Este ano"], ["tudo", "Todo o período"], ["datas", "Escolher datas"]])}</select></div>
       ${filtroRel.periodo === "datas" ? `<div><label>De</label><input id="rde" type="date" value="${esc(filtroRel.de)}"></div><div><label>Até</label><input id="rate" type="date" value="${esc(filtroRel.ate)}"></div>` : ""}
       <div><label>Situação</label><select id="rs">${opc(filtroRel.situacao, [["", "Todas"], ...Object.entries(SIT_REL).map(([k, v]) => [k, v[1]])])}</select></div>
       <button id="rpdf"${linhas.length ? "" : " disabled"}>Imprimir / PDF</button><button class="sec" id="rcsv"${linhas.length ? "" : " disabled"}>Baixar planilha</button></div></div>
-    <div class="so-print"><h2>${esc(escritorio?.nome || "Despachante")}</h2><p>Relatório financeiro · ${periodo} · emitido em ${dt(new Date().toISOString())}</p></div>
-    <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">${Object.keys(SIT_REL).filter((s) => !filtroRel.situacao || s === filtroRel.situacao).map(total).join("")}</div>
+    <div class="rel-capa"><img src="logo.png" alt="VTG"><div><h2>Relatório financeiro</h2><p>${esc(escritorio?.nome || "Despachante")} · ${periodo}</p><p>Emitido em ${dt(new Date().toISOString())}</p></div></div>
+    <div class="kpis">${Object.keys(SIT_REL).map(total).join("")}</div>
+    <div class="rel-graf">
+      <div class="cartao"><div class="cab"><h2>Recebido por mês</h2><span class="muted small">últimos 6 meses</span></div>${graficoMeses(de, ate)}</div>
+      <div class="cartao"><div class="cab"><h2>Situação no período</h2></div>${graficoSituacao(doPeriodo)}</div></div>
+    <div class="cartao" style="margin-bottom:14px"><div class="cab"><h2>Por vendedor</h2><span class="muted small">${filtroRel.situacao ? SIT_REL[filtroRel.situacao][1].toLowerCase() : "recebido e a receber"}</span></div>${graficoVendedores(porVendedor)}</div>
     <div class="cartao"><div class="cab"><h2>Lançamentos</h2><span class="muted small">${periodo}</span></div>
-      ${linhas.length ? `<div style="overflow-x:auto"><table class="tabela"><tr><th>Data</th><th>Processo</th><th>Vendedor</th><th>Descrição</th><th>Situação</th><th>Valor</th></tr>${linhas.map((x) => `<tr><td class="muted">${dataBR(x.data)}</td><td><a href="#/despachante/pacote/${x.p.token}">${esc(x.veiculo)} · ${esc(x.placa)}</a></td><td>${esc(x.vendedor)}</td><td>${esc(x.descricao)}${x.forma ? `<div class="muted small">${esc(x.forma)}</div>` : ""}</td><td><span class="dot ${SIT_REL[x.sit][0]}" style="display:inline-block;margin-right:6px"></span>${SIT_REL[x.sit][1]}</td><td><b>${reais(x.valor)}</b></td></tr>`).join("")}</table></div>` : '<p class="muted">Nada neste período.</p>'}</div>` });
+      ${linhas.length ? `<div style="overflow-x:auto"><table class="tabela"><tr><th>Data</th><th>Processo</th><th>Vendedor</th><th>Descrição</th><th>Situação</th><th class="num">Valor</th></tr>${linhas.map((x) => `<tr><td class="muted">${dataBR(x.data)}</td><td><a href="#/despachante/pacote/${x.p.token}">${esc(x.veiculo)} · ${esc(x.placa)}</a></td><td>${esc(x.vendedor)}</td><td>${esc(x.descricao)}${x.forma ? `<div class="muted small">${esc(x.forma)}</div>` : ""}</td><td><span class="dot ${SIT_REL[x.sit][0]}" style="display:inline-block;margin-right:6px"></span>${SIT_REL[x.sit][1]}</td><td class="num"><b>${reais(x.valor)}</b></td></tr>`).join("")}<tr class="total"><td colspan="5">${!filtroRel.situacao && somados.length < linhas.length ? "Total (sem os recusados)" : "Total"}</td><td class="num"><b>${reais(somaDe(somados))}</b></td></tr></table></div>` : '<p class="muted">Nada neste período.</p>'}</div></div>` });
   const mudar = (campo) => (e) => { filtroRel[campo] = e.target.value; rotear(); };
   $("#rp").onchange = mudar("periodo"); $("#rs").onchange = mudar("situacao");
   if ($("#rde")) { $("#rde").onchange = mudar("de"); $("#rate").onchange = mudar("ate"); }

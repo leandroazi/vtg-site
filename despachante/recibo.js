@@ -34,7 +34,7 @@ export function numeroRecibo(ids) {
 }
 
 export const MAX_ITENS = 10;   // cabe numa folha
-const L = 1240, A = 1754, M = 90;   // A4 a 150 pontos por polegada
+const L = 1240, A = 1754, M = 70;   // A4 a 150 pontos por polegada
 
 // no máximo "max" linhas; o que não couber termina em "…"
 function cortar(c, texto, largura, max) {
@@ -62,64 +62,99 @@ function linhas(c, texto, largura) {
   return saida;
 }
 
+// logos do VTG: a clara vai sobre a faixa escura; a escura vira marca d'água
+export async function carregarLogos() {
+  const abrir = async (src) => { try { const i = new Image(); i.src = src; await i.decode(); return i; } catch { return null; } };
+  const [clara, escura] = await Promise.all([abrir("logo.png"), abrir("logo-claro.png")]);
+  return { clara, escura };
+}
+
+// mesmas cores dos documentos do app (laudo em PDF)
+const TINTA = "#0b1b2b", SUAVE = "#5b6b7d", FUNDO = "#f3f6fa", GRAFITE = "#06111e", PRATA = "#c9d6e4";
+
 export function desenharRecibo(d, canvas) {
   canvas.width = L; canvas.height = A;
   const c = canvas.getContext("2d"), reais = (n) => Number(n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   c.fillStyle = "#fff"; c.fillRect(0, 0, L, A);
   c.textBaseline = "alphabetic";
   const fonte = (tam, peso = 400) => (c.font = `${peso} ${tam}px -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`);
-  const texto = (t, x, y, cor = "#111", alinhar = "left") => { c.fillStyle = cor; c.textAlign = alinhar; c.fillText(t, x, y); };
-  const risco = (y, cor = "#c9ced8", esp = 2) => { c.strokeStyle = cor; c.lineWidth = esp; c.beginPath(); c.moveTo(M, y); c.lineTo(L - M, y); c.stroke(); };
-  const bloco = (t, x, y, largura, altura, cor = "#111", max = 9) => {
-    const ls = linhas(c, t, largura).slice(0, max);
+  const texto = (t, x, y, cor = TINTA, alinhar = "left") => { c.fillStyle = cor; c.textAlign = alinhar; c.fillText(t, x, y); };
+  const risco = (y, cor = "#e4e8ef", esp = 1) => { c.strokeStyle = cor; c.lineWidth = esp; c.beginPath(); c.moveTo(M, y); c.lineTo(L - M, y); c.stroke(); };
+  const bloco = (t, x, y, largura, altura, cor = TINTA, max = 9) => {
+    const ls = cortar(c, t, largura, max);
     ls.forEach((l, i) => texto(l, x, y + i * altura, cor));
     return y + ls.length * altura;
   };
-  const e = d.emissor || {};
-  fonte(40, 700);
-  let y = bloco(e.nome || d.responsavel?.nome || "Despachante", M, 140, 640, 48, "#111", 2);
-  fonte(24);
-  y = bloco([e.telefone ? "Tel. " + e.telefone : "", [e.cidade, e.uf].filter(Boolean).join("/")].filter(Boolean).join("  ·  "), M, y, 640, 32, "#555", 2);
-  fonte(52, 800); texto("RECIBO", L - M, 140, "#0b3a75", "right");
-  fonte(24); texto("Nº " + d.numero, L - M, 178, "#555", "right");
-  fonte(46, 700); texto(reais(d.total), L - M, 244, "#111", "right");
-  y = Math.max(y, 276) + 8;
-  risco(y, "#0b3a75", 4);
+  const caixa = (x, y, largura, altura, cor, raio = 14) => { c.fillStyle = cor; c.beginPath(); if (c.roundRect) c.roundRect(x, y, largura, altura, raio); else c.rect(x, y, largura, altura); c.fill(); };
+  const logo = (img, x, y, altura, alfa = 1) => {
+    if (!img) return false;
+    c.globalAlpha = alfa; c.drawImage(img, x, y, altura * img.naturalWidth / img.naturalHeight, altura); c.globalAlpha = 1;
+    return true;
+  };
+  const e = d.emissor || {}, r = d.responsavel || {}, logos = d.logos || {};
 
-  fonte(29);
-  y = bloco(`Recebi de ${d.vendedor || "—"} a quantia de ${reais(d.total)} (${extenso(d.total)}), referente a serviços de despachante, conforme abaixo:`, M, y + 70, L - 2 * M, 44);
+  logo(logos.escura, (L - 667) / 2, 930, 160, 0.05);   // marca d'água, atrás de tudo
 
-  const col = { data: M, veiculo: M + 150, servico: M + 420, forma: M + 740, valor: L - M };
-  y += 40;
-  fonte(22, 700);
-  for (const [t, x] of [["Recebido em", col.data], ["Veículo", col.veiculo], ["Serviço", col.servico], ["Forma", col.forma]]) texto(t, x, y, "#555");
-  texto("Valor", col.valor, y, "#555", "right");
-  risco(y + 16);
-  y += 54;
-  const porDescricao = Math.min(5, Math.max(2, Math.floor((680 / d.itens.length - 12) / 28)));
+  // faixa do topo
+  caixa(M, 56, L - 2 * M, 134, GRAFITE, 16);
+  if (!logo(logos.clara, M + 36, 96, 54)) { fonte(48, 800); texto("VTG", M + 36, 142, "#fff"); }
+  fonte(32, 800); texto("RECIBO DE PAGAMENTO", L - M - 34, 116, "#fff", "right");
+  fonte(21); texto(`Nº ${d.numero}  ·  Emitido em ${d.emissao}`, L - M - 34, 156, PRATA, "right");
+  const azul = c.createLinearGradient(M, 0, L - M, 0);
+  azul.addColorStop(0, "#008ffd"); azul.addColorStop(1, "#00b9ff");
+  caixa(M, 196, L - 2 * M, 6, azul, 3);
+
+  // emitente e valor
+  caixa(L - M - 390, 232, 390, 138, FUNDO);
+  fonte(18, 700); texto("VALOR RECEBIDO", L - M - 195, 274, SUAVE, "center");
+  fonte(46, 800); texto(reais(d.total), L - M - 195, 338, TINTA, "center");
+  fonte(18, 700); texto("EMITENTE", M, 256, SUAVE);
+  fonte(30, 700);
+  let y = bloco(e.nome || r.nome || "Despachante", M, 294, 650, 36, TINTA, 2);
+  fonte(21);
+  y = bloco([e.telefone ? "Tel. " + e.telefone : "", [e.cidade, e.uf].filter(Boolean).join("/")].filter(Boolean).join("  ·  "), M, y - 4, 650, 30, SUAVE, 1);
+  // nome e CPF numa linha; se não couber, o CPF desce inteiro para a linha de baixo
+  const quem = [r.nome, r.cpf ? "CPF " + r.cpf : ""].filter(Boolean), junto = quem.join("  ·  ");
+  for (const linha of c.measureText(junto).width <= 650 ? [junto] : quem) y = bloco(linha, M, y, 650, 30, SUAVE, 1);
+
+  fonte(27);
+  y = bloco(`Recebi de ${d.vendedor || "—"} a quantia de ${reais(d.total)} (${extenso(d.total)}), referente a serviços de despachante, conforme abaixo:`, M, Math.max(y, 384) + 44, L - 2 * M, 42);
+
+  // itens
+  const col = { data: M + 16, veiculo: M + 166, servico: M + 436, forma: M + 756, valor: L - M - 16 };
+  y += 8;
+  caixa(M, y, L - 2 * M, 46, FUNDO, 8);
+  fonte(19, 700);
+  for (const [t, x] of [["Recebido em", col.data], ["Veículo", col.veiculo], ["Serviço", col.servico], ["Forma", col.forma]]) texto(t, x, y + 30, SUAVE);
+  texto("Valor", col.valor, y + 30, SUAVE, "right");
+  y += 80;
+  const porDescricao = Math.min(5, Math.max(2, Math.floor((620 / d.itens.length - 8) / 27)));
   for (const it of d.itens) {
-    fonte(22);
+    fonte(21);
     texto(it.data, col.data, y);
     const desc = cortar(c, it.descricao, 300, porDescricao);
-    desc.forEach((l, i) => texto(l, col.servico, y + i * 28));
+    desc.forEach((l, i) => texto(l, col.servico, y + i * 27));
     cortar(c, it.veiculo, 250, 1).forEach((l) => texto(l, col.veiculo, y));
     texto(it.forma || "—", col.forma, y);
-    texto(reais(it.valor), col.valor, y, "#111", "right");
-    fonte(22, 700); texto(it.placa || "", col.veiculo, y + 28);
-    y += Math.max(2, desc.length) * 28 + 10;
-    risco(y - 30, "#e4e7ee", 1);
+    texto(reais(it.valor), col.valor, y, TINTA, "right");
+    fonte(21, 700); texto(it.placa || "", col.veiculo, y + 27);
+    y += Math.max(2, desc.length) * 27 + 8;
+    risco(y - 30);
   }
   d.fim = y;
-  fonte(30, 700); texto(reais(d.total), col.valor, y + 16, "#111", "right");
-  texto("Total", col.valor - c.measureText(reais(d.total)).width - 36, y + 16, "#111", "right");
+  fonte(30, 800); texto(reais(d.total), col.valor, y + 14, TINTA, "right");
+  texto("Total", col.valor - c.measureText(reais(d.total)).width - 36, y + 14, TINTA, "right");
 
-  const rodapeY = Math.max(y + 100, 1400);
-  fonte(27); texto("Pelo que firmo o presente, dando quitação dos valores acima.", M, rodapeY);
-  texto([[e.cidade, e.uf].filter(Boolean).join("/"), d.hoje].filter(Boolean).join(", ") + ".", M, rodapeY + 50);
-  c.strokeStyle = "#111"; c.lineWidth = 2; c.beginPath(); c.moveTo(L / 2 - 300, rodapeY + 160); c.lineTo(L / 2 + 300, rodapeY + 160); c.stroke();
-  fonte(26, 700); texto(d.responsavel?.nome || e.nome || "Despachante", L / 2, rodapeY + 196, "#111", "center");
-  fonte(22); texto([d.responsavel?.cpf ? "CPF " + d.responsavel.cpf : "", e.nome].filter(Boolean).join("  ·  "), L / 2, rodapeY + 230, "#555", "center");
-  fonte(19); texto("Emitido pelo despachante no portal VTG. Este recibo não substitui nota fiscal.", L / 2, A - 50, "#777", "center");
+  // quitação e assinatura
+  const base = Math.max(y + 90, 1330);
+  fonte(25); texto("Pelo que firmo o presente, dando quitação dos valores acima.", M, base);
+  texto([[e.cidade, e.uf].filter(Boolean).join("/"), d.hoje].filter(Boolean).join(", ") + ".", M, base + 42);
+  c.strokeStyle = TINTA; c.lineWidth = 2; c.beginPath(); c.moveTo(L / 2 - 300, base + 140); c.lineTo(L / 2 + 300, base + 140); c.stroke();
+  fonte(25, 700); texto(r.nome || e.nome || "Despachante", L / 2, base + 174, TINTA, "center");
+  fonte(21); texto([r.cpf ? "CPF " + r.cpf : "", e.nome].filter(Boolean).join("  ·  "), L / 2, base + 204, SUAVE, "center");
+
+  caixa(M, A - 100, L - 2 * M, 56, GRAFITE, 12);
+  fonte(19); texto("Gerado pelo portal VTG  ·  vtgmotors.com.br  ·  Este recibo não substitui nota fiscal.", L / 2, A - 65, PRATA, "center");
   return canvas;
 }
 
