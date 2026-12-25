@@ -131,6 +131,18 @@ dl.kv dd { font-weight:600; text-align:right; word-break:break-word; } dl.kv > :
 .fotos a { display:block; aspect-ratio:4/3; border-radius:10px; overflow:hidden; background:var(--card2); } .fotos img { width:100%; height:100%; object-fit:cover; display:block; }
 .badge-st { display:inline-block; padding:5px 13px; border-radius:999px; font-weight:700; color:#fff; font-size:14px; }
 .b-ok{background:var(--ok)} .b-warn{background:var(--warn)} .b-bad{background:var(--bad)} .b-gray{background:#6b7b8d}
+/* dados do pacote: duas caixas compactas, lado a lado */
+.ficha { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; margin-bottom:14px; }
+.ficha h2 { margin:0 0 12px; }
+.ficha .veic { display:flex; gap:12px; align-items:center; } .ficha .veic b, .ficha .veic .muted { display:block; }
+.ficha .placa { flex:none; border:1px solid var(--stroke); background:var(--card2); border-radius:8px; padding:5px 10px; font-weight:700; letter-spacing:.06em; }
+.ficha .campos { display:flex; flex-wrap:wrap; gap:10px 20px; margin-top:12px; padding-top:12px; border-top:1px solid var(--stroke); }
+.ficha .campos:empty { display:none; }
+.ficha .campos span, .ficha .papel { display:block; font-size:12px; color:var(--muted); }
+.ficha .campos b { font-size:14px; font-weight:600; overflow-wrap:anywhere; }
+.ficha .pessoa { padding:10px 0; border-top:1px solid var(--stroke); overflow-wrap:anywhere; }
+.ficha h2 + .pessoa { border-top:0; padding-top:0; } .ficha .pessoa:last-child { padding-bottom:0; }
+.ficha .linha { display:flex; flex-wrap:wrap; gap:2px 16px; margin-top:2px; font-size:14px; }
 .cab-pub { background:#0b1b2b; color:#fff; padding:14px 16px; display:flex; align-items:center; gap:12px; } .cab-pub img { height:26px; }
 .cab-pub span { color:#9fb3c8; font-size:13px; }
 .pub-main { max-width:860px; margin:0 auto; padding:16px; }

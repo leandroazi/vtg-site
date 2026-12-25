@@ -765,6 +765,25 @@ function listaPassos(p) {
   }).join("")}</ol>`;
 }
 
+// Dados do pacote em duas caixas: o veículo e as pessoas (o negócio vira uma linha). Só aparece o que está preenchido.
+function resumoFicha(f) {
+  const v = f.veiculo || {}, n = f.negocio || {};
+  const cheios = (pares) => pares.filter(([, x]) => String(x ?? "").trim() !== "");
+  const campos = (pares) => cheios(pares).map(([r, x]) => `<div><span>${r}</span><b>${esc(x)}</b></div>`).join("");
+  const linha = (itens) => `<div class="linha">${itens.map((x) => `<span>${esc(x)}</span>`).join("")}</div>`;
+  const pessoa = (papel, d, vazio) => {
+    const dados = cheios([["CPF ", d.cpf], ["Tel. ", d.telefone], ["", d.cidade]]).map(([r, x]) => r + x);
+    return `<div class="pessoa"><span class="papel">${papel}</span>${d.nome ? `<b>${esc(d.nome)}</b>` : ""}${dados.length ? linha(dados) : ""}${d.nome || dados.length ? "" : `<div class="muted">${vazio}</div>`}</div>`;
+  };
+  const negocio = [brl(n.valor), n.data ? dia(n.data) : "", n.pagamento].filter(Boolean);
+  return `<div class="ficha">
+    <div class="cartao"><h2>Veículo</h2>
+      <div class="veic">${v.placa ? `<span class="placa">${esc(v.placa)}</span>` : ""}<div><b>${esc([v.marca, v.modelo].filter(Boolean).join(" ") || "Veículo")}</b>${v.versao ? `<span class="muted small">${esc(v.versao)}</span>` : ""}</div></div>
+      <div class="campos">${campos([["Ano", v.ano], ["Cor", v.cor], ["Combustível", v.combustivel], ["Câmbio", v.cambio], ["Km", v.km ? Number(v.km).toLocaleString("pt-BR") : ""], ["Município / UF", v.municipio]])}</div>
+      <div class="campos">${campos([["Chassi", v.chassi], ["Renavam", v.renavam], ["Motor", v.motor]])}</div></div>
+    <div class="cartao"><h2>Proprietário e comprador</h2>${pessoa("Proprietário atual (vendedor)", f.proprietario || {}, "Não informado.")}${pessoa("Comprador", f.comprador || {}, "Ainda não informado.")}${negocio.length ? `<div class="pessoa"><span class="papel">Negócio</span>${linha(negocio)}</div>` : ""}</div></div>`;
+}
+
 async function paginaPacote(token, P) {
   const p = pacotes.find((x) => x.token === token);
   if (!p) return P({ ativo: "fila", titulo: "Pacote", sub: "", corpo: '<div class="cartao"><h2>Pacote não encontrado</h2><p class="muted">Ele pode ter sido cancelado pelo vendedor.</p><a class="btn" href="#/despachante/fila">Voltar à fila</a></div>' });
@@ -799,7 +818,7 @@ async function paginaPacote(token, P) {
         <div><label style="margin-top:0">Tipo</label><select id="dt"><option>CRLV</option><option>CRV / ATPV-e</option><option>Comprovante de pagamento</option><option>Vistoria</option><option>Protocolo</option><option>Outro</option></select></div>
         <div style="flex:1;min-width:200px"><label style="margin-top:0">Arquivo (PDF, JPG ou PNG, até 10 MB)</label><input id="df" type="file" accept="application/pdf,image/jpeg,image/png"></div>
         <button id="da">Anexar</button></div></div>
-    ${fichaCards(f)}
+    ${resumoFicha(f)}
     ${(f.documentos || []).length ? `<div class="cartao" style="margin-bottom:14px"><h2>Documentos do comprador</h2>${(f.documentos || []).map((d) => { const x = docs.find((y) => y.nome === d.nome); return `<div class="item"><span class="dot ${x ? "g" : "a"}"></span><span style="flex:1">${esc(d.nome)}</span>${x ? `<a class="btn sec sm" href="${esc(x.url)}" target="_blank" rel="noopener">Abrir ${esc((d.tipo || "").toUpperCase())}</a>` : '<span class="muted small">arquivo indisponível</span>'}</div>`; }).join("")}</div>` : ""}
     ${fotos.length ? `<div class="cartao" style="margin-bottom:14px"><h2>Fotos</h2><div class="fotos">${fotos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Foto ${i + 1}" loading="lazy"></a>`).join("")}</div></div>` : ""}
     <div class="cartao"><h2>Histórico</h2>${[...(p.historico || [])].reverse().map((h) => `<div class="item"><span class="dot g"></span><b>${esc(stRot(h.status))}</b><span style="flex:1" class="muted">${esc(h.nota || "")}</span><span class="muted small">${dt(h.em)} · ${esc(h.por || "")}</span></div>`).join("") || '<p class="muted">Sem registros.</p>'}</div>` });
