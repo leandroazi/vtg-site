@@ -344,6 +344,26 @@ function novaCobranca() {
     if (await enviarValor($("#vp", d).value, $("#vv", d).value, $("#vd", d).value, $("#avval", d))) { d.close(); d.remove(); rotear(); }
   };
 }
+// Os 10 últimos valores enviados, cada um com o retorno do vendedor. O processo guarda só o valor atual;
+// os anteriores (e o que o vendedor respondeu a cada um) saem do histórico do processo.
+function ultimosValores() {
+  return pacotes.filter((p) => p.valor != null).flatMap((p) => {
+    const enviados = [];
+    for (const h of p.historico || []) {
+      const nota = h.nota || "", env = /^Valor do serviço: (R\$\s?[\d.]+,\d{2})/.exec(nota);
+      if (env) { enviados.push({ p, valor: lerReais(env[1]), em: h.em }); continue; }
+      const res = h.por === "Vendedor" && /^Valor do serviço R\$\s?[\d.]+,\d{2} (aprovado|recusado) pelo vendedor$/.exec(nota);
+      if (res && enviados.length) Object.assign(enviados[enviados.length - 1], { sit: res[1], resposta: h.em });
+    }
+    const atual = { p, valor: p.valor, em: p.valor_em, sit: p.valor_status, resposta: p.valor_resposta_em, atual: true };
+    return [...enviados.slice(0, -1), atual];
+  }).sort((a, b) => new Date(b.em) - new Date(a.em)).slice(0, 10);
+}
+function linhaValor(v) {
+  const [cor, texto] = SIT_VALOR[v.sit] || ["n", "Trocado antes da resposta"];
+  const detalhe = [v.sit !== "aguardando" && v.resposta ? "em " + dt(v.resposta) : "", !v.atual && v.sit ? "depois foi enviado outro valor" : ""].filter(Boolean).join(" · ");
+  return `<tr><td><a href="#/despachante/pacote/${v.p.token}">${esc(titPacote(v.p))} · ${esc(v.p.ficha?.veiculo?.placa || "")}</a></td><td>${esc(v.p.ficha?.emissor?.nome || "—")}</td><td><b>${reais(v.valor)}</b></td><td><span class="dot ${cor}" style="display:inline-block;margin-right:6px"></span>${texto}${detalhe ? `<div class="muted small">${detalhe}</div>` : ""}</td><td class="muted">${dt(v.em)}</td></tr>`;
+}
 function paginaCobrancas(P) {
   const com = pacotes.filter((p) => p.valor != null).sort((a, b) => new Date(b.valor_em) - new Date(a.valor_em));
   const de = (s) => com.filter((p) => p.valor_status === s), soma = (l) => l.reduce((t, p) => t + Number(p.valor), 0);
@@ -351,7 +371,7 @@ function paginaCobrancas(P) {
   P({ ativo: "cobrancas", titulo: "Cobranças", sub: "Valores enviados para aprovação do vendedor. O pagamento é combinado fora do VTG.", corpo: `
     <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">${kpi("Aguardando aprovação", "aguardando")}${kpi("Aprovadas", "aprovado")}${kpi("Recusadas", "recusado")}</div>
     <div class="cartao" style="margin-top:16px"><div class="cab"><h2>Valores enviados</h2><button id="nc">Nova cobrança</button></div>
-      ${com.length ? `<div style="overflow-x:auto"><table class="tabela"><tr><th>Processo</th><th>Vendedor</th><th>Valor</th><th>Situação</th><th>Enviado em</th></tr>${com.map((p) => `<tr><td><a href="#/despachante/pacote/${p.token}">${esc(titPacote(p))} · ${esc(p.ficha?.veiculo?.placa || "")}</a></td><td>${esc(p.ficha?.emissor?.nome || "—")}</td><td><b>${reais(p.valor)}</b></td><td><span class="dot ${SIT_VALOR[p.valor_status][0]}" style="display:inline-block;margin-right:6px"></span>${SIT_VALOR[p.valor_status][1]}</td><td class="muted">${dt(p.valor_em)}</td></tr>`).join("")}</table></div>` : '<p class="muted">Nenhum valor enviado ainda.</p>'}</div>` });
+      ${com.length ? `<div style="overflow-x:auto"><table class="tabela"><tr><th>Processo</th><th>Vendedor</th><th>Valor</th><th>Situação</th><th>Enviado em</th></tr>${ultimosValores().map(linhaValor).join("")}</table></div>` : '<p class="muted">Nenhum valor enviado ainda.</p>'}</div>` });
   $("#nc").onclick = novaCobranca;
 }
 
@@ -430,6 +450,22 @@ async function conferirMensagens() {
 }
 setInterval(conferirMensagens, 15000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") conferirMensagens(); });
+// versão nova no ar: a aba que ficou aberta se atualiza sozinha (só nas telas de consulta, nunca com algo sendo digitado)
+const VERSAO = new URL(import.meta.url).search;   // "?v=21"
+async function conferirVersao() {
+  const podeRecarregar = () => user && document.visibilityState === "visible" && !digitandoOuJanela() && TELAS_COM_VALOR.test(location.hash);
+  if (!VERSAO || !podeRecarregar()) return;
+  try {
+    const html = await (await fetch(location.pathname, { cache: "no-store" })).text();
+    const nova = /app\.js(\?v=\d+)"/.exec(html)?.[1];
+    if (nova && nova !== VERSAO && podeRecarregar() && sessionStorage.getItem("vtg-versao") !== nova) {
+      sessionStorage.setItem("vtg-versao", nova);   // tenta uma vez só, para não ficar recarregando
+      location.reload();
+    }
+  } catch {}
+}
+setInterval(conferirVersao, 120000);
+document.addEventListener("visibilitychange", conferirVersao);
 const abertas = (p) => (p.pendencias || []).filter((x) => x.aberta);
 // respostas do vendedor às pendências (ficam dentro da própria pendência; "resposta_nova" até o despachante abrir o pacote)
 const temRespostaNova = (p) => (p.pendencias || []).some((x) => x.resposta_nova);
