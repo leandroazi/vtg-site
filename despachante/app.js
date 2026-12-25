@@ -401,25 +401,34 @@ function pintarAlertas() {
     }
   }
 }
-// confere a cada 30 s sem redesenhar a tela (não apaga o que está sendo digitado)
+// confere a cada 15 s e só redesenha quando há novidade (nunca por cima do que está sendo digitado)
+let telaDesatualizada = false;   // o vendedor respondeu a uma cobrança e a tela ainda não mostrou
+const TELAS_COM_VALOR = /^#\/despachante(\/(painel|cobrancas|(fila|andamento|concluidas)(\/\w+)?|pacote\/[^/]+))?$/;
+const digitandoOuJanela = () => !!document.querySelector("dialog[open]") || [...document.querySelectorAll(".conteudo input:not([type=checkbox]):not([type=radio]), .conteudo textarea")].some((i) => i.value !== i.defaultValue);
 async function conferirMensagens() {
   if (!user || !identidade || document.visibilityState !== "visible" || !location.hash.startsWith("#/despachante")) return;
   const antes = vincs;   // a conversa só aparece no vínculo depois de criada
   if (!(await carregarVinculos())) vincs = antes;
   try { await sb.rpc("receber_do_escritorio"); } catch {}
-  const [{ data, error }] = await Promise.all([sb.from("envios_despachante").select("token, pendencias").eq("despachante_id", user.id), carregarNaoLidas()]);
+  const [{ data, error }] = await Promise.all([sb.from("envios_despachante").select("token, pendencias, valor, valor_status, valor_resposta_em").eq("despachante_id", user.id), carregarNaoLidas()]);
   let chegou = false;
-  if (!error) for (const n of data || []) { const p = pacotes.find((x) => x.token === n.token); if (p) p.pendencias = n.pendencias; else chegou = true; }
+  if (!error) for (const n of data || []) {
+    const p = pacotes.find((x) => x.token === n.token);
+    if (!p) { chegou = true; continue; }
+    if (p.valor_status !== n.valor_status) telaDesatualizada = true;   // aprovada ou recusada no celular do vendedor
+    Object.assign(p, n);
+  }
   if (chegou) {
     const lista = pacotes;
     if (!(await carregarPacotes())) pacotes = lista;
     // mostra o pacote na fila ou no painel, sem atrapalhar quem está digitando ou com uma janela aberta
-    const ocupado = document.querySelector("dialog[open]") || [...document.querySelectorAll(".conteudo input, .conteudo textarea")].some((i) => i.value);
-    if (!ocupado && /^#\/despachante(\/(painel|fila(\/hoje)?))?$/.test(location.hash)) return rotear();
+    if (!digitandoOuJanela() && /^#\/despachante(\/(painel|fila(\/hoje)?))?$/.test(location.hash)) return rotear();
   }
+  // a cobrança passa a "aprovada" (ou "recusada") na própria tela aberta, sem alerta
+  if (telaDesatualizada && !digitandoOuJanela() && TELAS_COM_VALOR.test(location.hash)) { telaDesatualizada = false; return rotear(); }
   pintarAlertas();
 }
-setInterval(conferirMensagens, 30000);
+setInterval(conferirMensagens, 15000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") conferirMensagens(); });
 const abertas = (p) => (p.pendencias || []).filter((x) => x.aberta);
 // respostas do vendedor às pendências (ficam dentro da própria pendência; "resposta_nova" até o despachante abrir o pacote)
