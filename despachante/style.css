@@ -159,6 +159,11 @@ dl.kv dd { font-weight:600; text-align:right; word-break:break-word; } dl.kv > :
   .kpis { grid-template-columns:1fr 1fr; } .cards3 { grid-template-columns:1fr; }
   .escolhas { grid-template-columns:1fr; } .usuario .nome { display:none; }
 }
+#lr[hidden] { display:none; }
+.logo-previa { display:flex; align-items:center; justify-content:center; min-height:120px; background:#fff; border:1px solid var(--stroke); border-radius:10px; padding:12px; margin:8px 0 12px; }
+.logo-previa.escuro { background:#06111e; }
+.logo-previa img { max-width:100%; max-height:120px; }
+.logo-ini { display:grid; place-items:center; width:84px; height:84px; border-radius:16px; background:var(--azul); color:#fff; font-size:32px; font-weight:800; }
 @media print {
   :root, :root[data-tema="claro"] { --bg:#fff; --card:#fff; --card2:#fff; --stroke:#ccd; --txt:#000; --muted:#555; }
   .side, .tabbar, .topo .tools, .noprint, .acoes { display:none !important; } .shell { display:block; } .cartao { break-inside:avoid; }

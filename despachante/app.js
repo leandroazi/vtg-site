@@ -1,6 +1,6 @@
 // VTG · portal web. Todas as permissões são verificadas no banco (RLS + funções); a tela só reflete o resultado.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
-import { numeroRecibo, desenharRecibo, pdfDeJpeg, carregarLogos, MAX_ITENS } from "./recibo.js?v=25";
+import { numeroRecibo, desenharRecibo, pdfDeJpeg, carregarLogos, iniciais, fundoEscuro, MAX_ITENS } from "./recibo.js?v=26";
 
 // Endereço e chave pública do projeto (não são segredos)
 const BASE = "https://qcvjxcxqnqolsmgrbias.supabase.co";
@@ -314,7 +314,7 @@ async function enviarValor(token, texto, descricao, aviso) {
   const { error } = await sb.rpc("propor_valor", { p_token: token, p_valor: v, p_descricao: descricao });
   if (error) {
     const m = error.message || "";
-    msg(aviso, /concluido/.test(m) ? "Este processo já foi concluído." : /identificacao_pendente/.test(m) ? "Complete a identificação antes." : "Não foi possível enviar o valor agora.");
+    msg(aviso, /valor_invalido/.test(m) ? "A soma dos valores deste processo passa de R$ 100.000,00." : /concluido/.test(m) ? "Este processo já foi concluído." : /identificacao_pendente/.test(m) ? "Complete a identificação antes." : "Não foi possível enviar o valor agora.");
     return false;
   }
   sb.functions.invoke("enviar-push", { body: { envio_token: token, valor: true } }).catch(() => {});   // avisa o celular do vendedor
@@ -327,7 +327,7 @@ function confirmarCobranca(token, valor, descricao) {
   return new Promise((decidir) => {
     const d = modal(`<h2>Confirmação de cobrança</h2><p class="muted">Confira os dados antes de enviar o valor para aprovação.</p>
       ${linha("Processo", `${esc(titPacote(p))} · ${esc(f.veiculo?.placa || "")}`)}${linha("Vendedor", esc(f.emissor?.nome || "—"))}${linha("Descrição", esc(String(descricao || "").trim() || "Serviço de despachante"))}${linha("Valor do serviço", `<b style="font-size:20px">${reais(valor)}</b>`)}
-      ${aReceber(p) ? `<div class="msg err">O valor anterior (${reais(p.valor)}) foi aprovado e ainda não tem pagamento confirmado. Se já recebeu, confirme o pagamento antes de enviar outro.</div>` : ""}
+      ${lancamentos(p).length ? `<p class="muted small">Este valor será somado aos já enviados neste processo (${reais(totalDe(p))}).</p>` : ""}
       <p class="muted small">Ao confirmar, o vendedor será notificado para aprovar ou recusar o valor, e o processo só avança após a aprovação. O pagamento é acertado diretamente entre as partes, fora do VTG.</p>
       <button id="cok" style="width:100%">Confirmar e enviar para aprovação</button>`);
     $("#mx", d).textContent = "Cancelar";
@@ -341,34 +341,31 @@ const camposValor = (rotulo) => `<div style="display:flex;gap:8px;flex-wrap:wrap
 function novaCobranca() {
   const abertos = pacotes.filter((p) => p.status !== "concluido");
   if (!abertos.length) return modal('<h2>Nova cobrança</h2><p class="muted">Nenhum processo em aberto. A cobrança é feita sobre um pacote recebido.</p>');
-  const d = modal(`<h2>Nova cobrança</h2><label>Processo</label><select id="vp" style="width:100%">${abertos.map((p) => `<option value="${esc(p.token)}">${esc(titPacote(p))} · ${esc(p.ficha?.veiculo?.placa || "")} · ${esc(p.ficha?.emissor?.nome || "vendedor")}${p.valor != null ? " · " + reais(p.valor) : ""}</option>`).join("")}</select>${camposValor("Enviar para aprovação")}`);
+  const d = modal(`<h2>Nova cobrança</h2><label>Processo</label><select id="vp" style="width:100%">${abertos.map((p) => `<option value="${esc(p.token)}">${esc(titPacote(p))} · ${esc(p.ficha?.veiculo?.placa || "")} · ${esc(p.ficha?.emissor?.nome || "vendedor")}${lancamentos(p).length ? " · " + reais(totalDe(p)) : ""}</option>`).join("")}</select>${camposValor("Enviar para aprovação")}`);
   $("#ve", d).onclick = async () => {
     if (await enviarValor($("#vp", d).value, $("#vv", d).value, $("#vd", d).value, $("#avval", d))) { d.close(); d.remove(); rotear(); }
   };
 }
-// Os 10 últimos valores enviados, cada um com o retorno do vendedor. O processo guarda só o valor atual;
-// os anteriores (e o que o vendedor respondeu a cada um) saem do histórico do processo.
-function ultimosValores() {
-  return pacotes.filter((p) => p.valor != null).flatMap((p) => {
-    const enviados = [];
-    for (const h of p.historico || []) {
-      const nota = h.nota || "", env = /^Valor do serviço: (R\$\s?[\d.]+,\d{2})/.exec(nota);
-      if (env) { enviados.push({ p, valor: lerReais(env[1]), em: h.em }); continue; }
-      const res = h.por === "Vendedor" && /^Valor do serviço R\$\s?[\d.]+,\d{2} (aprovado|recusado) pelo vendedor$/.exec(nota);
-      if (res && enviados.length) Object.assign(enviados[enviados.length - 1], { sit: res[1], resposta: h.em });
-    }
-    const atual = { p, valor: p.valor, em: p.valor_em, sit: p.valor_status, resposta: p.valor_resposta_em, atual: true };
-    return [...enviados.slice(0, -1), atual];
-  }).sort((a, b) => new Date(b.em) - new Date(a.em)).slice(0, 10);
-}
-function linhaValor(v) {
-  const [cor, texto] = SIT_VALOR[v.sit] || ["n", "Trocado antes da resposta"];
-  const detalhe = [v.sit !== "aguardando" && v.resposta ? "em " + dt(v.resposta) : "", !v.atual && v.sit ? "depois foi enviado outro valor" : ""].filter(Boolean).join(" · ");
-  return `<tr><td><a href="#/despachante/pacote/${v.p.token}">${esc(titPacote(v.p))} · ${esc(v.p.ficha?.veiculo?.placa || "")}</a></td><td>${esc(v.p.ficha?.emissor?.nome || "—")}</td><td><b>${reais(v.valor)}</b></td><td><span class="dot ${cor}" style="display:inline-block;margin-right:6px"></span>${texto}${detalhe ? `<div class="muted small">${detalhe}</div>` : ""}</td><td class="muted">${dt(v.em)}</td></tr>`;
+// Os 10 últimos valores enviados, cada um com o retorno do vendedor.
+const ultimosValores = () => todosLancamentos().sort((a, b) => new Date(b.em) - new Date(a.em)).slice(0, 10);
+function linhaValor(i) {
+  const [cor, texto] = SIT_VALOR[i.status] || ["n", i.status], pago = pagamentoDe(i.p, i);
+  const quando = pago ? pago.pago_em : i.status !== "aguardando" ? i.resposta_em : null;
+  return `<tr><td><a href="#/despachante/pacote/${i.p.token}">${esc(titPacote(i.p))} · ${esc(i.p.ficha?.veiculo?.placa || "")}</a></td><td>${esc(i.p.ficha?.emissor?.nome || "—")}</td><td><b>${reais(i.valor)}</b><div class="muted small">${esc(i.descricao || "")}</div></td><td><span class="dot ${pago ? "g" : cor}" style="display:inline-block;margin-right:6px"></span>${pago ? "Pago" : texto}${quando ? `<div class="muted small">em ${dt(quando)}</div>` : ""}</td><td class="muted">${dt(i.em)}</td><td>${pago ? "" : botaoExcluir(i.p, i)}</td></tr>`;
 }
 // ---------- financeiro: cobranças, pagamentos recebidos e recibos ----------
 const pagosDe = (p) => p.pagamentos || [];
-const aReceber = (p) => p.valor_status === "aprovado" && !pagosDe(p).some((x) => new Date(x.aprovado_em).getTime() === new Date(p.valor_resposta_em).getTime());
+// cada valor enviado é um lançamento (antes da coluna nova no servidor, o valor único conta como um)
+const itensDe = (p) => (p.valores?.length ? p.valores : p.valor != null ? [{ id: "atual", valor: p.valor, descricao: p.valor_descricao, status: p.valor_status, em: p.valor_em, resposta_em: p.valor_resposta_em }] : []);
+const lancamentos = (p) => itensDe(p).filter((i) => !i.excluido_em);
+const pagamentoDe = (p, i) => pagosDe(p).find((x) => x.item_id === i.id);
+const aReceberDe = (p) => lancamentos(p).filter((i) => i.status === "aprovado" && !pagamentoDe(p, i));
+const aReceber = (p) => aReceberDe(p).length > 0;
+const totalDe = (p) => somaDe(lancamentos(p).filter((i) => i.status !== "recusado"));
+const todosLancamentos = (sit) => pacotes.flatMap((p) => lancamentos(p).filter((i) => !sit || i.status === sit).map((i) => ({ ...i, p })));
+const todosAReceber = () => pacotes.flatMap((p) => aReceberDe(p).map((i) => ({ ...i, p })));
+const botaoExcluir = (p, i) => `<button class="sec sm" data-excluir="${esc(i.id)}" data-proc="${esc(p.token)}">Excluir</button>`;
+const botaoPagar = (p, i, rotulo) => `<button class="sm" data-pagar="${esc(p.token)}" data-item="${esc(i.id)}">${rotulo}</button>`;
 const todosPagos = () => pacotes.flatMap((p) => pagosDe(p).map((x) => ({ ...x, p }))).sort((a, b) => new Date(b.pago_em) - new Date(a.pago_em));
 const somaDe = (l) => l.reduce((t, x) => t + Number(x.valor), 0);
 const vendedorNome = (p) => p.ficha?.emissor?.nome || "—";
@@ -376,15 +373,16 @@ const procRot = (p) => `${titPacote(p)} · ${p.ficha?.veiculo?.placa || ""}`;
 const linhaDado = (rot, v) => `<div class="item"><span class="muted" style="width:130px;flex:none">${rot}</span><span style="flex:1;overflow-wrap:anywhere">${v}</span></div>`;
 const marcados = new Set();   // pagamentos marcados para o mesmo recibo
 
-function confirmarPagamento(p) {
+function confirmarPagamento(p, i) {
+  if (!p || !i) return;
   const d = modal(`<h2>Confirmar pagamento</h2><p class="muted">Confirme somente depois de o dinheiro estar na sua conta ou em mãos.</p>
-    ${linhaDado("Processo", esc(procRot(p)))}${linhaDado("Vendedor", esc(vendedorNome(p)))}${linhaDado("Valor aprovado", `<b style="font-size:20px">${reais(p.valor)}</b>`)}
+    ${linhaDado("Processo", esc(procRot(p)))}${linhaDado("Vendedor", esc(vendedorNome(p)))}${linhaDado("Descrição", esc(i.descricao || "Serviço de despachante"))}${linhaDado("Valor aprovado", `<b style="font-size:20px">${reais(i.valor)}</b>`)}
     <label>Forma de pagamento</label><select id="fp"><option value="">Não informar</option><option>Pix</option><option>Dinheiro</option><option>Transferência</option><option>Cartão</option><option>Boleto</option></select>
     <button id="pok" style="width:100%;margin-top:14px">Confirmar pagamento recebido</button><div id="avpg"></div>`);
   $("#mx", d).textContent = "Cancelar";
   $("#pok", d).onclick = async (ev) => {
     const botao = ev.currentTarget; botao.disabled = true;
-    const { data, error } = await sb.rpc("confirmar_pagamento", { p_token: p.token, p_valor: p.valor, p_forma: $("#fp", d).value });
+    const { data, error } = await sb.rpc("confirmar_pagamento_item", { p_token: p.token, p_id: i.id, p_forma: $("#fp", d).value });
     if (error) {
       botao.disabled = false;
       const m = error.message || "";
@@ -409,6 +407,13 @@ function desfazerPagamento(p, x) {
     marcados.delete(x.id); d.close(); d.remove(); rotear();
   };
 }
+// logo do usuário: o mesmo arquivo que o app VTG guarda. O endereço assinado muda a cada vez, então não fica cache velho.
+const caminhoLogo = () => `${user.id}/logo.png`;
+async function baixarLogo() {
+  const { data } = await sb.storage.from("perfil").createSignedUrl(caminhoLogo(), 60);
+  if (!data?.signedUrl) return null;
+  try { const r = await fetch(data.signedUrl); return r.ok ? await r.blob() : null; } catch { return null; }
+}
 // itens: pagamentos (com o processo em .p) que entram no mesmo recibo
 async function emitirRecibo(itens) {
   if (!itens.length) return;
@@ -419,7 +424,7 @@ async function emitirRecibo(itens) {
   const { data: cpf, error: semCpf } = await sb.rpc("despachante_meu_cpf");
   if (semCpf || !cpf) return modal('<h2>Recibo</h2><p class="muted">Não foi possível buscar o seu CPF agora. Tente de novo em instantes.</p>');
   const cpfRecibo = String(cpf).replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
-  const logos = await carregarLogos();
+  const minha = await baixarLogo(), logos = await carregarLogos(minha);
   const folha = desenharRecibo({
     logos, emissao: new Date().toLocaleDateString("pt-BR", { timeZone: "America/Bahia" }),
     numero, emissor: escritorio || {}, responsavel: { nome: identidade?.nome, cpf: cpfRecibo }, vendedor: vendedorNome(itens[0].p), total: somaDe(itens),
@@ -433,7 +438,7 @@ async function emitirRecibo(itens) {
   const faltam = () => destinos.filter((p) => !(p.docs_despachante || []).some((x) => x.nome === nomeDoc));
   const d = modal(`<h2>${esc(nomeDoc)}</h2><img class="recibo-previa" src="${folha.toDataURL("image/jpeg", 0.8)}" alt="Prévia do recibo">
     <div class="acoes-recibo"><a class="btn sec" href="${url}" target="_blank" rel="noopener">Abrir / imprimir</a><a class="btn sec" href="${url}" download="${esc(nomeDoc)}.pdf">Baixar PDF</a><button id="env">Enviar ao vendedor</button></div>
-    <p class="muted small">Ao enviar, o PDF entra nos documentos do processo, que o vendedor baixa pelo app do VTG.</p><div id="avr"></div>`);
+    <p class="muted small">Ao enviar, o PDF entra nos documentos do processo, que o vendedor baixa pelo app do VTG. Para assinar pelo gov.br, baixe o PDF, assine e anexe o arquivo assinado no processo.</p>${minha ? "" : '<p class="muted small">Sem logo salva, o recibo sai com as iniciais. Envie a sua em Perfil e configurações.</p>'}<div id="avr"></div>`);
   d.style.maxWidth = "640px";
   d.addEventListener("close", () => setTimeout(() => URL.revokeObjectURL(url), 60000));
   const botao = $("#env", d), jaFoi = () => { botao.textContent = "Enviado ao vendedor"; botao.disabled = true; };
@@ -450,35 +455,57 @@ async function emitirRecibo(itens) {
 // botões de pagamento e recibo, no Financeiro e na tela do pacote
 function ligarBotoesPagamento() {
   const achar = (id) => todosPagos().find((x) => x.id === id);
-  document.querySelectorAll(".conteudo [data-pagar]").forEach((b) => (b.onclick = () => confirmarPagamento(pacotes.find((p) => p.token === b.dataset.pagar))));
+  const lanc = (token, id) => { const p = pacotes.find((x) => x.token === token); return [p, p && lancamentos(p).find((i) => i.id === id)]; };
+  document.querySelectorAll(".conteudo [data-pagar]").forEach((b) => (b.onclick = () => confirmarPagamento(...lanc(b.dataset.pagar, b.dataset.item))));
+  document.querySelectorAll(".conteudo [data-excluir]").forEach((b) => (b.onclick = () => excluirValor(...lanc(b.dataset.proc, b.dataset.excluir))));
   document.querySelectorAll(".conteudo [data-recibo]").forEach((b) => (b.onclick = () => emitirRecibo([achar(b.dataset.recibo)].filter(Boolean))));
   document.querySelectorAll(".conteudo [data-desfazer]").forEach((b) => (b.onclick = () => { const x = achar(b.dataset.desfazer); if (x) desfazerPagamento(x.p, x); }));
 }
-function blocoPagamentos(p) {
-  const lista = pagosDe(p);
-  return `${aReceber(p) ? `<div style="margin-top:10px"><button data-pagar="${esc(p.token)}">Confirmar pagamento recebido</button></div>` : ""}
-    ${lista.map((x) => `<div class="item quebra"><span class="dot g"></span><span style="flex:1;min-width:180px"><b>${reais(x.valor)}</b> <span class="muted small">pago em ${dt(x.pago_em, { dateStyle: "short" })}${x.forma ? " · " + esc(x.forma) : ""}</span></span><button class="sec sm" data-recibo="${esc(x.id)}">Emitir recibo</button><button class="sec sm" data-desfazer="${esc(x.id)}">Desfazer</button></div>`).join("")}
+// tela do pacote: um lançamento por linha, com o que dá para fazer em cada um
+function blocoLancamentos(p) {
+  const itens = lancamentos(p), lista = pagosDe(p);
+  const pago = (x) => `<span class="muted small">pago em ${dt(x.pago_em, { dateStyle: "short" })}${x.forma ? " · " + esc(x.forma) : ""}</span><button class="sec sm" data-recibo="${esc(x.id)}">Emitir recibo</button><button class="sec sm" data-desfazer="${esc(x.id)}">Desfazer</button>`;
+  const linha = (i) => {
+    const x = pagamentoDe(p, i), [cor, texto] = SIT_VALOR[i.status] || ["n", i.status];
+    const situacao = x ? pago(x) : `<span class="small">${texto}${i.resposta_em ? " em " + dt(i.resposta_em) : ""}</span>${i.status === "aprovado" ? botaoPagar(p, i, "Confirmar pagamento") : ""}${botaoExcluir(p, i)}`;
+    return `<div class="item quebra"><span class="dot ${x ? "g" : cor}"></span><b style="font-size:18px">${reais(i.valor)}</b><span class="muted" style="flex:1;min-width:140px">${esc(i.descricao || "Serviço de despachante")}</span>${situacao}</div>`;
+  };
+  const soltos = lista.filter((x) => !itens.some((i) => i.id === x.item_id));
+  return `${itens.map(linha).join("")}
+    ${soltos.map((x) => `<div class="item quebra"><span class="dot g"></span><b style="font-size:18px">${reais(x.valor)}</b><span class="muted" style="flex:1;min-width:140px">${esc(x.descricao || "")}</span>${pago(x)}</div>`).join("")}
+    ${itens.length || soltos.length ? "" : '<p class="muted" style="margin:0">Informe o valor para o vendedor aprovar. O processo só avança após a aprovação.</p>'}
     ${lista.length > 1 ? '<div style="margin-top:8px"><button class="sec sm" id="rtodos">Recibo de todos os pagamentos</button></div>' : ""}`;
+}
+function excluirValor(p, i) {
+  if (!p || !i) return;
+  const d = modal(`<h2>Excluir valor</h2><p class="muted">O valor de <b>${reais(i.valor)}</b> (${esc(procRot(p))}) deixa de ser cobrado e sai das listas. Fica registrado no histórico.</p>
+    ${i.status === "aprovado" ? '<p class="muted small">O vendedor já aprovou este valor. No app dele, o lançamento aparece como excluído.</p>' : ""}<button id="xok" style="width:100%">Excluir valor</button><div id="avx"></div>`);
+  $("#mx", d).textContent = "Cancelar";
+  $("#xok", d).onclick = async (ev) => {
+    const botao = ev.currentTarget; botao.disabled = true;
+    const { error } = await sb.rpc("excluir_valor", { p_token: p.token, p_id: i.id });
+    if (error) { botao.disabled = false; return msg($("#avx", d), /ja_pago/.test(error.message || "") ? "Este valor já tem pagamento confirmado. Desfaça o pagamento antes." : "Não foi possível excluir agora."); }
+    d.close(); d.remove(); rotear();
+  };
 }
 function ligarPagamentos(p) {
   ligarBotoesPagamento();
   if ($("#rtodos")) $("#rtodos").onclick = () => emitirRecibo(pagosDe(p).map((x) => ({ ...x, p })));
 }
 function paginaFinanceiro(P) {
-  const com = pacotes.filter((p) => p.valor != null);
-  const de = (s) => com.filter((p) => p.valor_status === s), receber = com.filter(aReceber), pagos = todosPagos();
+  const de = todosLancamentos, receber = todosAReceber(), pagos = todosPagos();
   const mes = hojeISO().slice(0, 7), doMes = pagos.filter((x) => diaBahia(x.pago_em).startsWith(mes));
   for (const id of marcados) if (!pagos.some((x) => x.id === id)) marcados.delete(id);
   const kpi = (rot, lista, unidade) => `<div class="kpi"><div class="l">${rot}</div><div class="v">${reais(somaDe(lista))}</div><div class="s">${lista.length} ${unidade}</div></div>`;
   P({ ativo: "financeiro", titulo: "Financeiro", sub: "Cobranças, pagamentos recebidos e recibos. O pagamento é feito fora do VTG.", corpo: `
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-bottom:12px"><a class="btn sec" href="#/despachante/relatorios">Relatório</a></div>
-    <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">${kpi("Recebido neste mês", doMes, "pagamento(s)")}${kpi("A receber", receber, "aprovada(s)")}${kpi("Aguardando aprovação", de("aguardando"), "processo(s)")}${kpi("Recusadas", de("recusado"), "processo(s)")}</div>
+    <div class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">${kpi("Recebido neste mês", doMes, "pagamento(s)")}${kpi("A receber", receber, "lançamento(s)")}${kpi("Aguardando aprovação", de("aguardando"), "lançamento(s)")}${kpi("Recusadas", de("recusado"), "lançamento(s)")}</div>
     <div class="cartao" style="margin-top:16px"><div class="cab"><h2>A receber</h2></div>
-      ${receber.map((p) => `<div class="item quebra"><span class="dot a"></span><span style="flex:1;min-width:180px"><a href="#/despachante/pacote/${p.token}">${esc(procRot(p))}</a><div class="muted small">${esc(vendedorNome(p))} · aprovado em ${dt(p.valor_resposta_em)}</div></span><b>${reais(p.valor)}</b><button class="sm" data-pagar="${esc(p.token)}">Confirmar pagamento</button></div>`).join("") || '<p class="muted">Nenhum valor aprovado aguardando pagamento.</p>'}</div>
+      ${receber.map((i) => `<div class="item quebra"><span class="dot a"></span><span style="flex:1;min-width:180px"><a href="#/despachante/pacote/${i.p.token}">${esc(procRot(i.p))}</a><div class="muted small">${esc(vendedorNome(i.p))} · ${esc(i.descricao || "Serviço de despachante")} · aprovado em ${dt(i.resposta_em)}</div></span><b>${reais(i.valor)}</b>${botaoPagar(i.p, i, "Confirmar pagamento")}</div>`).join("") || '<p class="muted">Nenhum valor aprovado aguardando pagamento.</p>'}</div>
     <div class="cartao" style="margin-top:16px"><div class="cab"><h2>Pagamentos recebidos</h2>${pagos.length ? '<button id="rm">Emitir recibo</button>' : ""}</div>
       ${pagos.length ? `<p class="muted small" style="margin-top:0">Marque um ou mais pagamentos do mesmo vendedor e toque em Emitir recibo.</p><div style="overflow-x:auto"><table class="tabela"><tr><th></th><th>Recebido em</th><th>Processo</th><th>Vendedor</th><th>Forma</th><th>Valor</th><th></th></tr>${pagos.map((x) => `<tr><td><input type="checkbox" data-marca="${esc(x.id)}" aria-label="Incluir no recibo" style="width:auto"${marcados.has(x.id) ? " checked" : ""}></td><td class="muted">${dt(x.pago_em, { dateStyle: "short" })}</td><td><a href="#/despachante/pacote/${x.p.token}">${esc(procRot(x.p))}</a></td><td>${esc(vendedorNome(x.p))}</td><td>${esc(x.forma || "—")}</td><td><b>${reais(x.valor)}</b></td><td><button class="sec sm" data-desfazer="${esc(x.id)}">Desfazer</button></td></tr>`).join("")}</table></div>` : '<p class="muted">Nenhum pagamento confirmado ainda.</p>'}</div>
     <div class="cartao" style="margin-top:16px"><div class="cab"><h2>Valores enviados</h2><button id="nc">Nova cobrança</button></div>
-      ${com.length ? `<div style="overflow-x:auto"><table class="tabela"><tr><th>Processo</th><th>Vendedor</th><th>Valor</th><th>Situação</th><th>Enviado em</th></tr>${ultimosValores().map(linhaValor).join("")}</table></div>` : '<p class="muted">Nenhum valor enviado ainda.</p>'}</div>` });
+      ${ultimosValores().length ? `<div style="overflow-x:auto"><table class="tabela"><tr><th>Processo</th><th>Vendedor</th><th>Valor</th><th>Situação</th><th>Enviado em</th><th></th></tr>${ultimosValores().map(linhaValor).join("")}</table></div>` : '<p class="muted">Nenhum valor enviado ainda.</p>'}</div>` });
   $("#nc").onclick = novaCobranca;
   ligarBotoesPagamento();
   const botao = $("#rm"), rotulo = () => { if (botao) { botao.textContent = marcados.size ? `Emitir recibo (${marcados.size})` : "Emitir recibo"; botao.disabled = !marcados.size; } };
@@ -507,11 +534,10 @@ function linhasRel(todasSituacoes) {
   const [de, ate] = periodoRel();
   return pacotes.flatMap((p) => {
     const l = pagosDe(p).map((x) => ({ ...base(p, x), data: diaBahia(x.pago_em), sit: "pago" }));
-    const atual = (sit, quando) => l.push({ ...base(p, { valor: p.valor, descricao: p.valor_descricao }), data: diaBahia(quando), sit });
-    if (p.valor != null) {
-      if (aReceber(p)) atual("receber", p.valor_resposta_em || p.valor_em);
-      else if (p.valor_status === "aguardando") atual("aguardando", p.valor_em);
-      else if (p.valor_status === "recusado") atual("recusado", p.valor_resposta_em || p.valor_em);
+    for (const i of lancamentos(p)) {
+      if (pagamentoDe(p, i)) continue;
+      const sit = i.status === "aprovado" ? "receber" : i.status;
+      l.push({ ...base(p, { valor: i.valor, descricao: i.descricao }), data: diaBahia(i.resposta_em || i.em), sit });
     }
     return l;
   }).filter((x) => (!de || x.data >= de) && (!ate || x.data <= ate) && (todasSituacoes || !filtroRel.situacao || x.sit === filtroRel.situacao))
@@ -642,7 +668,7 @@ async function paginaDocumentos(P) {
 async function carregarPacotes() {
   try { await sb.rpc("receber_do_escritorio"); } catch {}
   const { data, error } = await sb.from("envios_despachante")
-    .select("token, ficha, fotos, criado_em, expira_em, status, recebido_em, prazo, concluido_em, historico, pendencias, docs_despachante, usuario_id, pagamentos, valor, valor_descricao, valor_status, valor_em, valor_resposta_em")
+    .select("token, ficha, fotos, criado_em, expira_em, status, recebido_em, prazo, concluido_em, historico, pendencias, docs_despachante, usuario_id, pagamentos, valores, valor, valor_descricao, valor_status, valor_em, valor_resposta_em")
     .eq("despachante_id", user.id).order("recebido_em", { ascending: false });
   pacotes = error ? [] : data || [];
   const paths = pacotes.map((p) => (p.fotos || [])[0]).filter((x) => x && !fotoUrl[x]);
@@ -701,12 +727,12 @@ async function conferirMensagens() {
   const antes = vincs;   // a conversa só aparece no vínculo depois de criada
   if (!(await carregarVinculos())) vincs = antes;
   try { await sb.rpc("receber_do_escritorio"); } catch {}
-  const [{ data, error }] = await Promise.all([sb.from("envios_despachante").select("token, pendencias, valor, valor_status, valor_resposta_em").eq("despachante_id", user.id), carregarNaoLidas()]);
+  const [{ data, error }] = await Promise.all([sb.from("envios_despachante").select("token, pendencias, valores, valor, valor_status, valor_resposta_em").eq("despachante_id", user.id), carregarNaoLidas()]);
   let chegou = false;
   if (!error) for (const n of data || []) {
     const p = pacotes.find((x) => x.token === n.token);
     if (!p) { chegou = true; continue; }
-    if (p.valor_status !== n.valor_status) telaDesatualizada = true;   // aprovada ou recusada no celular do vendedor
+    if (p.valor_status !== n.valor_status || JSON.stringify(p.valores) !== JSON.stringify(n.valores)) telaDesatualizada = true;   // aprovada ou recusada no celular do vendedor
     Object.assign(p, n);
   }
   if (chegou) {
@@ -798,10 +824,9 @@ function resumoPainel(conc) {
   };
   const mesAno = (d) => d.toLocaleDateString("en-CA", { timeZone: "America/Bahia" }).slice(0, 7);
   const mesDe = (iso) => mesAno(new Date(iso));
-  const comValor = (s) => pacotes.filter((p) => p.valor != null && p.valor_status === s);
-  const soma = (l) => reais(l.reduce((t, p) => t + Number(p.valor), 0));
-  const pagosMes = todosPagos().filter((x) => mesDe(x.pago_em) === mesAno(new Date())), receber = pacotes.filter(aReceber);
-  const aguardando = comValor("aguardando"), recusados = comValor("recusado");
+  const soma = (l) => reais(somaDe(l));
+  const pagosMes = todosPagos().filter((x) => mesDe(x.pago_em) === mesAno(new Date())), receber = todosAReceber();
+  const aguardando = todosLancamentos("aguardando"), recusados = todosLancamentos("recusado");
 
   const meses = [...Array(6)].map((_, i) => { const d = new Date(); d.setDate(15); d.setMonth(d.getMonth() - (5 - i)); return d; });
   const porMes = meses.map((d) => ({ rot: d.toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""), ano: d.getFullYear(), n: conc.filter((p) => p.concluido_em && mesDe(p.concluido_em) === mesAno(d)).length }));
@@ -827,7 +852,7 @@ function cartaoPacote(p) {
   return `<div class="pacote"><div class="corpo"><div class="foto">${f && fotoUrl[f] ? `<img src="${esc(fotoUrl[f])}" alt="">` : "Sem foto"}</div>
     <div class="info"><b>${esc(titPacote(p))}</b><div>${esc(v.placa || "")}</div><div class="muted">Vendedor: ${esc(p.ficha?.emissor?.nome || "—")}</div><div class="muted">Comprador: ${esc(c.nome || "—")}</div>
     <div class="selos"><span class="badge-st ${stCor(p.status)}" style="font-size:12px;padding:3px 10px">${stRot(p.status)}</span>${temRespostaNova(p) ? seloNova : ""}${pacoteNovo(p, vistos()) ? seloNova.replace("resposta nova", "pacote novo") : ""}</div>
-    <div style="margin-top:4px" class="${emAberto(p) && !prazoDe(p) ? "dica-falta" : "muted"}">Prazo: ${prazoDe(p) ? diaPrazo(p) : emAberto(p) ? "preencha para avançar" : "não definido"} ${seloPrazo(p)}</div><div class="muted">Valor: ${p.valor != null ? `${reais(p.valor)} · ${SIT_VALOR[p.valor_status][1].toLowerCase()}` : "não informado"}</div></div></div>
+    <div style="margin-top:4px" class="${emAberto(p) && !prazoDe(p) ? "dica-falta" : "muted"}">Prazo: ${prazoDe(p) ? diaPrazo(p) : emAberto(p) ? "preencha para avançar" : "não definido"} ${seloPrazo(p)}</div><div class="muted">Valor: ${p.valor_status ? `${reais(totalDe(p) || p.valor)}${lancamentos(p).length > 1 ? ` em ${lancamentos(p).length} lançamentos` : ""} · ${SIT_VALOR[p.valor_status][1].toLowerCase()}` : "não informado"}</div></div></div>
     <div class="acoes"><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Abrir pacote</a>${emAberto(p) ? `<a class="btn sec sm" href="#/despachante/pacote/${p.token}">Pendências${pend ? " (" + pend + ")" : ""}</a>` : `<button class="sec sm" data-crlv="${p.token}">Emitir CRL-V</button>`}</div></div>`;
 }
 
@@ -929,7 +954,7 @@ async function despachante(sub, arg) {
       ${resumoPainel(conc)}
       <div class="cards3">
         <div class="cartao"><div class="cab"><h2>Pendências recentes</h2><a href="#/despachante/pendencias">Ver todas →</a></div>${pendAll.slice(0, 4).map((x) => `<a class="item" style="color:inherit;text-decoration:none" href="#/despachante/pacote/${x.p.token}"><span class="dot ${x.urgente ? "r" : "a"}"></span><b>${esc(titPacote(x.p))}</b><span class="muted" style="flex:1">${esc(x.texto)}</span>${x.resposta_nova ? seloNova : ""}<span class="muted small">${dt(x.em, { timeStyle: "short" })}</span></a>`).join("") || '<p class="muted">Nenhuma pendência aberta.</p>'}</div>
-        <div class="cartao"><div class="cab"><h2>Nova cobrança</h2><a href="#/despachante/financeiro">Ver financeiro →</a></div><p class="muted">Envie o valor do serviço e taxas para aprovação do vendedor. ${pacotes.filter((p) => p.valor_status === "aguardando").length} aguardando resposta.</p><button class="sec" id="nc">Nova cobrança</button></div>
+        <div class="cartao"><div class="cab"><h2>Nova cobrança</h2><a href="#/despachante/financeiro">Ver financeiro →</a></div><p class="muted">Envie o valor do serviço e taxas para aprovação do vendedor. ${todosLancamentos("aguardando").length} aguardando resposta.</p><button class="sec" id="nc">Nova cobrança</button></div>
         <div class="cartao"><div class="cab"><h2>Checklist</h2></div><p class="muted">Conferir documentos e etapas da transferência.</p><button class="sec" id="ck">Abrir checklist</button> <a class="btn sec" href="#/despachante/documentos">Ver documentos</a></div></div>
       <div class="cartao"><div class="cab"><h2>Pacotes em andamento <span class="pill">${emAnd.length} processos</span></h2><a href="#/despachante/andamento">Ver todos →</a></div>
         <div class="pacotes">${emAnd.slice(0, 3).map(cartaoPacote).join("") || '<p class="muted">Nenhum pacote em andamento. Em “Fila de pacotes”, cole o link recebido do vendedor.</p>'}</div></div>` });
@@ -1071,10 +1096,9 @@ async function paginaPacote(token, P) {
         <div style="flex:1;min-width:220px"><label for="nota">Observação (opcional, vai junto com a próxima etapa)</label><input id="nota" maxlength="200" placeholder="Ex.: documentos conferidos"></div></div>`}
       ${listaPassos(p)}
       ${concluido ? `<button data-crlv="${p.token}" class="noprint">Emitir CRL-V</button>` : '<p class="dica-falta" id="falta" role="status"></p>'}<div id="aviso"></div></div>
-    <div class="cartao noprint" style="margin-bottom:14px"><div class="cab"><h2>Valor do serviço</h2></div>
-      ${p.valor != null ? `<div class="item"><span class="dot ${SIT_VALOR[p.valor_status][0]}"></span><b style="font-size:20px">${reais(p.valor)}</b><span class="muted" style="flex:1">${esc(p.valor_descricao || "")}</span><span class="small">${SIT_VALOR[p.valor_status][1]}${p.valor_resposta_em ? " em " + dt(p.valor_resposta_em) : ""}</span></div>` : '<p class="muted" style="margin:0">Informe o valor para o vendedor aprovar. O processo só avança após a aprovação.</p>'}
-      ${blocoPagamentos(p)}
-      ${p.status === "concluido" ? "" : camposValor(p.valor != null ? "Enviar novo valor" : "Enviar para aprovação")}</div>
+    <div class="cartao noprint" style="margin-bottom:14px"><div class="cab"><h2>Valores do serviço</h2>${lancamentos(p).length ? `<span class="muted">Total: <b>${reais(totalDe(p))}</b></span>` : ""}</div>
+      ${blocoLancamentos(p)}
+      ${p.status === "concluido" ? "" : camposValor(lancamentos(p).length ? "Adicionar valor" : "Enviar para aprovação")}</div>
     <div class="cartao" style="margin-bottom:14px"><div class="cab"><h2>Pendências (${abertas(p).length} em aberto)</h2></div>
       ${pend.map((x) => `<div class="item"><span class="dot ${x.aberta ? (x.urgente ? "r" : "a") : "g"}"></span><span style="flex:1;${x.aberta ? "" : "text-decoration:line-through;opacity:.6"}">${esc(x.texto)}</span>${x.resposta_nova ? seloNova : ""}<span class="muted small">${dt(x.em)}</span>${x.aberta ? `<button class="ok sm" data-res="${esc(x.id)}">Resolver</button>` : ""}</div>${(x.respostas || []).map((r) => `<div style="margin:0 0 8px 19px;padding:8px 12px;background:var(--card2);border-radius:10px;font-size:14px;overflow-wrap:anywhere"><b>Vendedor:</b> ${esc(r.texto)} <span class="muted small">${dt(r.em)}</span></div>`).join("")}`).join("") || '<p class="muted">Nenhuma pendência.</p>'}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><input id="pt" style="flex:1;min-width:200px" maxlength="300" placeholder="Nova pendência (ex.: comprador sem comprovante de endereço)"><label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="pu" style="width:auto"> urgente</label><button id="pa">Adicionar</button></div></div>
@@ -1126,16 +1150,70 @@ function paginaPerfil(P) {
   const resp = identidade ? `<div class="cartao" style="max-width:520px;margin-bottom:16px"><h2>Responsável pela conta</h2>
     <p><span class="muted">Nome completo</span><br><b>${esc(identidade.nome || "")}</b></p><p><span class="muted">CPF</span><br><b>${esc(identidade.cpf_mascarado || "")}</b></p>
     <p class="muted small">Informado${identidade.aceite_em ? " em " + esc(dt(identidade.aceite_em)) : ""}, com o aceite do termo de responsabilidade. Para corrigir, fale com o VTG.</p></div>` : "";
-  P({ ativo: "perfil", titulo: "Perfil e configurações", sub: user.email || "", corpo: `<div style="max-width:520px">${cartaoCodigo()}</div>${resp}<div class="cartao" style="max-width:520px"><h2>Escritório</h2>
+  const marca = `<div class="cartao" style="max-width:520px;margin-bottom:16px"><h2>Logo</h2>
+    <p class="muted small" style="margin-top:0">Sai no alto dos seus recibos e é a mesma do app VTG. Envie só a logomarca, em PNG ou JPG: foto de rosto não. Sem logo, saem as iniciais.</p>
+    <div class="logo-previa" id="lv"></div><input type="file" id="lf" accept="image/png,image/jpeg" hidden>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="le">Escolher logo</button><button type="button" class="sec" id="lr" hidden>Remover logo</button></div><div id="avl"></div></div>`;
+  P({ ativo: "perfil", titulo: "Perfil e configurações", sub: user.email || "", corpo: `<div style="max-width:520px">${cartaoCodigo()}</div>${resp}${marca}<div class="cartao" style="max-width:520px"><h2>Escritório</h2>
     <form id="pf"><label>Nome do escritório</label><input name="nome" required maxlength="80" value="${esc(e.nome || "")}"><label>Telefone</label><input name="tel" maxlength="30" value="${esc(e.telefone || "")}">
     <div style="display:grid;grid-template-columns:1fr 90px;gap:10px"><div><label>Cidade</label><input name="cid" maxlength="60" value="${esc(e.cidade || "")}"></div><div><label>UF</label><input name="uf" maxlength="2" value="${esc(e.uf || "")}"></div></div>
     <div style="margin-top:14px"><button type="submit">Salvar</button></div><div id="aviso"></div></form>
     <h2 style="margin-top:22px">Aparência</h2><button class="sec" id="tm2">Alternar tema claro/escuro</button></div>` });
-  $("#tm2").onclick = alternarTema; ligarCodigo();
+  $("#tm2").onclick = alternarTema; ligarCodigo(); ligarLogo();
   $("#pf").onsubmit = async (ev) => { ev.preventDefault(); const f = ev.target;
     const { error } = await sb.from("escritorios").upsert({ nome: f.nome.value.trim(), telefone: f.tel.value.trim(), cidade: f.cid.value.trim(), uf: f.uf.value.trim().toUpperCase() });
     if (error) return msg($("#aviso"), "Não foi possível salvar agora.");
     await carregarPerfil(); msg($("#aviso"), "Salvo.", "ok"); };
+}
+
+// reduz a imagem e regrava como PNG (dados de câmera do arquivo original não sobem)
+async function prepararLogo(arquivo) {
+  try {
+    const img = await createImageBitmap(arquivo), k = Math.min(1, 800 / img.width, 800 / img.height), tela = document.createElement("canvas");
+    tela.width = Math.max(1, Math.round(img.width * k)); tela.height = Math.max(1, Math.round(img.height * k));
+    tela.getContext("2d").drawImage(img, 0, 0, tela.width, tela.height);
+    return await new Promise((r) => tela.toBlob(r, "image/png"));
+  } catch { return null; }
+}
+function ligarLogo() {
+  const vista = $("#lv"), tirar = $("#lr"), aviso = $("#avl"), campo = $("#lf");
+  const mostrar = (blob) => {
+    tirar.hidden = !blob;
+    vista.classList.remove("escuro");
+    if (!blob) { vista.innerHTML = `<span class="logo-ini">${esc(iniciais(escritorio?.nome || identidade?.nome))}</span>`; return; }
+    const img = new Image();
+    img.alt = "Sua logo";
+    img.onload = () => { vista.classList.toggle("escuro", fundoEscuro(img)); URL.revokeObjectURL(img.src); };
+    img.src = URL.createObjectURL(blob);
+    vista.replaceChildren(img);
+  };
+  baixarLogo().then(mostrar);
+  $("#le").onclick = () => campo.click();
+  campo.onchange = async () => {
+    const arquivo = campo.files[0]; campo.value = "";
+    if (!arquivo) return;
+    msg(aviso, "");
+    const blob = await prepararLogo(arquivo);
+    if (!blob) return msg(aviso, "Não consegui abrir essa imagem. Use um arquivo PNG ou JPG.");
+    const url = URL.createObjectURL(blob);
+    const d = modal(`<h2>Usar como logo?</h2><div class="logo-previa"><img src="${url}" alt="Imagem escolhida"></div>
+      <p class="muted">Confira: é a sua logomarca. Foto de rosto não pode ser usada.</p><button id="lsim" style="width:100%">É a minha logo, salvar</button><div id="avm"></div>`);
+    $("#mx", d).textContent = "Cancelar";
+    d.addEventListener("close", () => URL.revokeObjectURL(url));
+    $("#lsim", d).onclick = async (ev) => {
+      const botao = ev.currentTarget; botao.disabled = true;
+      const { error } = await sb.storage.from("perfil").upload(caminhoLogo(), blob, { upsert: true, contentType: "image/png", cacheControl: "0" });
+      if (error) { botao.disabled = false; return msg($("#avm", d), "Não foi possível salvar agora."); }
+      await sb.from("perfis").update({ tem_logo: true }).eq("usuario_id", user.id);   // para o app saber que há logo
+      d.close(); d.remove(); mostrar(blob); msg(aviso, "Logo salva.", "ok");
+    };
+  };
+  tirar.onclick = async () => {
+    const { error } = await sb.storage.from("perfil").remove([caminhoLogo()]);
+    if (error) return msg(aviso, "Não foi possível remover agora.");
+    await sb.from("perfis").update({ tem_logo: false }).eq("usuario_id", user.id);
+    mostrar(null); msg(aviso, "Logo removida.", "ok");
+  };
 }
 
 // ====================== vínculos: solicitações, clientes e chat exclusivo ======================
