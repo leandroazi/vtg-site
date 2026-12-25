@@ -408,6 +408,13 @@ function pintarAlertas() {
     if (!novos) n?.remove();
     else { if (!n) { n = document.createElement("span"); n.className = "badge"; fila.append(n); } n.textContent = novos; }
   }
+  const menuAnd = document.querySelector('.nav a[href="#/despachante/andamento"]');
+  if (menuAnd) {   // ponto do prazo: vermelho piscando se há vencido, amarelo se há um a vencer
+    const cores = pacotes.map((p) => alertaPrazo(p)?.cor), cor = cores.includes("vermelho") ? "vermelho" : cores.includes("amarelo") ? "amarelo" : "";
+    let pz = menuAnd.querySelector(".ponto-prazo");
+    if (pz && !pz.classList.contains(cor || "nenhum")) { pz.remove(); pz = null; }
+    if (cor && !pz) menuAnd.insertAdjacentHTML("beforeend", `<span class="ponto-prazo ${cor}" title="${cor === "vermelho" ? "Há prazo vencido" : "Há prazo a vencer"}"></span>`);
+  }
   const resposta = pacotes.some(temRespostaNova), conversa = naoLidas.size > 0;
   // no celular a barra de baixo não tem "Pendências": o ponto da resposta vai no "Painel", onde está o aviso
   for (const [menu, id, tem] of [[".nav", "pendencias", resposta], [".nav", "clientes", conversa], [".tabbar", "painel", resposta], [".tabbar", "clientes", conversa]]) {
@@ -477,6 +484,23 @@ const mesmoDia = (iso) => iso && new Date(iso).toDateString() === new Date().toD
 const hojeISO = (mais = 0) => new Date(Date.now() + mais * 86400000).toLocaleDateString("en-CA", { timeZone: "America/Bahia" });
 const emAberto = (p) => p.status !== "concluido";
 const prazoDe = (p) => String(p.prazo || "").slice(0, 10);
+const diaPrazo = (p) => prazoDe(p).split("-").reverse().join("/");   // data sem hora: não pode passar pelo fuso
+// prazo: vermelho e piscando quando vencido; amarelo quando falta 1 dia útil ou menos (sábado e domingo não contam)
+function diasUteisAte(iso) {   // dias úteis depois de hoje até a data (para de contar em 2)
+  const d = new Date(hojeISO() + "T12:00:00Z"), fim = new Date(iso + "T12:00:00Z");
+  let n = 0;
+  while (d < fim && n < 2) { d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() % 6 !== 0) n++; }
+  return n;
+}
+function alertaPrazo(p) {
+  const pz = prazoDe(p);
+  if (!emAberto(p) || !pz) return null;
+  if (pz < hojeISO()) return { cor: "vermelho", texto: "Prazo vencido" };
+  if (pz === hojeISO()) return { cor: "amarelo", texto: "Vence hoje" };
+  const n = diasUteisAte(pz);
+  return n > 1 ? null : { cor: "amarelo", texto: n ? "Vence em 1 dia útil" : "Vence no fim de semana" };
+}
+const seloPrazo = (p) => { const a = alertaPrazo(p); return a ? `<span class="prazo-al ${a.cor}">${a.texto}</span>` : ""; };
 const RECORTES = {
   hoje: ["recebidos hoje", (p) => mesmoDia(p.recebido_em)],
   recebido: ["a conferir", (p) => p.status === "recebido"],
@@ -484,6 +508,7 @@ const RECORTES = {
   vistoria: ["em vistoria", (p) => p.status === "vistoria"],
   protocolado: ["protocolados", (p) => p.status === "protocolado"],
   vencidos: ["prazo vencido", (p) => emAberto(p) && prazoDe(p) !== "" && prazoDe(p) < hojeISO()],
+  vence1: ["prazo a vencer em 1 dia útil", (p) => alertaPrazo(p)?.cor === "amarelo"],
   vence7: ["prazo nos próximos 7 dias", (p) => emAberto(p) && prazoDe(p) >= hojeISO() && prazoDe(p) <= hojeISO(7)],
   semprazo: ["sem prazo definido", (p) => emAberto(p) && !prazoDe(p)],
   semvalor: ["sem valor enviado", (p) => emAberto(p) && p.valor == null],
@@ -523,7 +548,7 @@ function resumoPainel(conc) {
   return `<div class="resumo">
     <div class="cartao"><div class="cab"><h2>Processos por etapa</h2><span class="muted small">${pacotes.length} no total</span></div>${faixas}</div>
     <div class="cartao"><div class="cab"><h2>Prazos e atenção</h2></div>
-      ${linha("r", "Prazo vencido", conta("vencidos"), "andamento/vencidos")}${linha("a", "Vence em até 7 dias", conta("vence7"), "andamento/vence7")}${linha("n", "Sem prazo definido", conta("semprazo"), "andamento/semprazo")}${linha("n", "Sem valor enviado", conta("semvalor"), "andamento/semvalor")}</div>
+      ${linha("r", "Prazo vencido", conta("vencidos"), "andamento/vencidos")}${linha("a", "Vence em 1 dia útil", conta("vence1"), "andamento/vence1")}${linha("n", "Vence em até 7 dias", conta("vence7"), "andamento/vence7")}${linha("n", "Sem prazo definido", conta("semprazo"), "andamento/semprazo")}${linha("n", "Sem valor enviado", conta("semvalor"), "andamento/semvalor")}</div>
     <div class="cartao"><div class="cab"><h2>Financeiro</h2><a href="#/despachante/cobrancas">Ver cobranças →</a></div>
       ${linha("g", "Aprovado neste mês", aprovMes.length, "cobrancas", soma(aprovMes))}${linha("a", "Aguardando aprovação", aguardando.length, "cobrancas", soma(aguardando))}${linha("r", "Recusado", recusados.length, "cobrancas", soma(recusados))}
       <p class="muted small" style="margin:10px 0 0">Valores dos serviços. O pagamento é acertado fora do VTG.</p></div>
@@ -532,18 +557,14 @@ function resumoPainel(conc) {
         <div class="area">${m.n ? `<span class="num">${m.n}</span><span class="barra" style="height:${Math.max(4, (m.n / teto) * 80)}%"></span>` : ""}</div><span class="mes">${m.rot}</span></div>`).join("")}</div></div></div>`;
 }
 
-function etapas(status) {
-  const i = STATUS.findIndex((s) => s[0] === status);
-  return `<div class="etapas">${STATUS.map((s, k) => `<div class="etapa ${k < i || status === "concluido" ? "feito" : k === i ? "atual" : ""}"><span class="c">${k < i || status === "concluido" ? "✓" : ""}</span>${s[1]}</div>`).join("")}</div>`;
-}
 function cartaoPacote(p) {
   const v = p.ficha?.veiculo || {}, c = p.ficha?.comprador || {}, f = (p.fotos || [])[0];
   const pend = abertas(p).length;
   return `<div class="pacote"><div class="corpo"><div class="foto">${f && fotoUrl[f] ? `<img src="${esc(fotoUrl[f])}" alt="">` : "Sem foto"}</div>
     <div class="info"><b>${esc(titPacote(p))}</b><div>${esc(v.placa || "")}</div><div class="muted">Vendedor: ${esc(p.ficha?.emissor?.nome || "—")}</div><div class="muted">Comprador: ${esc(c.nome || "—")}</div>
     <div class="selos"><span class="badge-st ${stCor(p.status)}" style="font-size:12px;padding:3px 10px">${stRot(p.status)}</span>${temRespostaNova(p) ? seloNova : ""}${pacoteNovo(p, vistos()) ? seloNova.replace("resposta nova", "pacote novo") : ""}</div>
-    <div class="muted" style="margin-top:4px">Prazo: ${p.prazo ? dia(p.prazo) : "não definido"}</div><div class="muted">Valor: ${p.valor != null ? `${reais(p.valor)} · ${SIT_VALOR[p.valor_status][1].toLowerCase()}` : "não informado"}</div></div></div>
-    <div class="acoes"><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Abrir pacote</a><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Pendências${pend ? " (" + pend + ")" : ""}</a></div></div>`;
+    <div style="margin-top:4px" class="${emAberto(p) && !prazoDe(p) ? "dica-falta" : "muted"}">Prazo: ${prazoDe(p) ? diaPrazo(p) : emAberto(p) ? "preencha para avançar" : "não definido"} ${seloPrazo(p)}</div><div class="muted">Valor: ${p.valor != null ? `${reais(p.valor)} · ${SIT_VALOR[p.valor_status][1].toLowerCase()}` : "não informado"}</div></div></div>
+    <div class="acoes"><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Abrir pacote</a>${emAberto(p) ? `<a class="btn sec sm" href="#/despachante/pacote/${p.token}">Pendências${pend ? " (" + pend + ")" : ""}</a>` : `<button class="sec sm" data-crlv="${p.token}">Emitir CRL-V</button>`}</div></div>`;
 }
 
 // ---------- identificação do responsável (nome completo + CPF + aceite do termo), obrigatória no 1º acesso ----------
@@ -623,7 +644,7 @@ async function despachante(sub, arg) {
   await Promise.all([carregarPacotes(), carregarVinculos()]);
   await carregarNaoLidas();
   const emAnd = pacotes.filter((p) => p.status !== "concluido"), conc = pacotes.filter((p) => p.status === "concluido");
-  const pendAll = pacotes.flatMap((p) => abertas(p).map((x) => ({ ...x, p })));
+  const pendAll = pacotes.filter(emAberto).flatMap((p) => abertas(p).map((x) => ({ ...x, p })));
   const nav = NAV_D.map((n) => { const m = [...n]; if (n[0] === "pendencias") m[4] = pendAll.length || ""; if (n[0] === "solicitacoes") m[4] = pendentesVinc().length || ""; if (n[0] === "cobrancas") m[4] = pacotes.filter((p) => p.valor_status === "aguardando").length || ""; return m; });
   const P = (o) => portal({ perfil: "despachante", nav, ...o });
   if (sub === "painel") {
@@ -637,7 +658,7 @@ async function despachante(sub, arg) {
       ${cartaoCodigo()}
       <div class="banner"><span class="ico">${ico("box", 34)}</span><div class="t"><b>Fila de pacotes</b><span class="muted">Pacotes recebidos e documentação pendente.</span></div><a class="btn" href="#/despachante/fila">Ver fila completa</a></div>
       <div class="kpis">
-        ${caixaPainel("Pacotes hoje", hoje.length, `${hojeOk} completos`, "fila/hoje", hoje.length, "ok")}
+        ${caixaPainel("Pacotes hoje", hoje.length, `${hojeOk} completos`, "fila/hoje", hoje.some(emAberto), "ok")}
         ${caixaPainel("Em andamento", emAnd.length, `${aguard} aguardando conferência`, "andamento", emAnd.length)}
         ${caixaPainel("Pendências", pendAll.length, `${urg} urgentes`, "pendencias", pendAll.length, urg ? "bad" : "")}
         ${caixaPainel("Concluídas no mês", mes.length, `${conc.length} no total`, mes.length ? "concluidas/mes" : "concluidas", conc.length)}</div>
@@ -655,7 +676,7 @@ async function despachante(sub, arg) {
   }
   if (sub === "fila" || sub === "andamento" || sub === "concluidas") {
     const recorte = RECORTES[arg];
-    const lista = (sub === "fila" ? pacotes : sub === "andamento" ? emAnd : conc).filter(recorte ? recorte[1] : () => true);
+    const lista = (sub === "fila" ? pacotes.filter(emAberto) : sub === "andamento" ? emAnd : conc).filter(recorte ? recorte[1] : () => true);
     const tit = { fila: "Fila de pacotes", andamento: "Em andamento", concluidas: "Transferências concluídas" }[sub];
     P({ ativo: sub, titulo: tit, sub: `${lista.length} pacote(s)${recorte ? " · " + recorte[0] : ""}`, corpo: `
       ${recorte ? `<p style="margin-top:0"><a href="#/despachante/${sub}">← Ver todos</a></p>` : ""}
@@ -690,6 +711,60 @@ async function receber(texto) {
   location.hash = "#/despachante/pacote/" + m[0].toLowerCase(); rotear();
 }
 
+async function anexarDocumento(token, nome, arq, aviso) {
+  if (!arq) return msg(aviso, "Escolha o arquivo.");
+  const ext = (arq.name.split(".").pop() || "").toLowerCase();
+  if (!["pdf", "jpg", "jpeg", "png"].includes(ext)) return msg(aviso, "Use PDF, JPG ou PNG.");
+  if (arq.size > 10 * 1024 * 1024) return msg(aviso, "O arquivo passa de 10 MB.");
+  const caminho = `${user.id}/despachante/${token}/${Date.now()}.${ext}`;
+  const { error: eu } = await sb.storage.from("perfil").upload(caminho, arq, { contentType: arq.type || (ext === "pdf" ? "application/pdf" : "image/jpeg") });
+  if (eu) return msg(aviso, "Não foi possível enviar o arquivo agora.");
+  const { error } = await sb.rpc("adicionar_documento_pacote", { p_token: token, p_nome: nome, p_arquivo: caminho, p_tipo: ext });
+  if (error) { await sb.storage.from("perfil").remove([caminho]); return msg(aviso, "Não foi possível registrar o documento."); }
+  return true;
+}
+// CRL-V: o VTG não emite o documento. Abre o site oficial e recebe o arquivo, que o vendedor baixa pelo app.
+const CRLV_GOV = "https://www.gov.br/pt-br/servicos/emitir-o-certificado-de-registro-e-licenciamento-de-veiculo-digital-crlv-e";
+function emitirCrlv(p) {
+  const v = p.ficha?.veiculo || {}, uf = /\b([A-Z]{2})\s*$/.exec(v.municipio || "")?.[1] || escritorio?.uf || "";
+  const dado = (rot, val) => val ? `<div class="item"><span class="muted" style="width:90px">${rot}</span><b style="flex:1">${esc(val)}</b><button class="sec sm" data-copiar="${esc(val)}">Copiar</button></div>` : "";
+  const ja = (p.docs_despachante || []).filter((x) => x.nome === "CRLV").at(-1);
+  const d = modal(`<h2>Emitir CRL-V</h2><p class="muted">${esc(titPacote(p))}. O documento é emitido no site oficial. Depois, anexe o arquivo aqui: o vendedor baixa pelo app do VTG.</p>
+    ${dado("Placa", v.placa)}${dado("Renavam", v.renavam)}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${uf === "BA" ? '<a class="btn" href="https://www.ba.gov.br/detran/" target="_blank" rel="noopener">Abrir o Detran-BA</a>' : ""}<a class="btn ${uf === "BA" ? "sec" : ""}" href="${CRLV_GOV}" target="_blank" rel="noopener">Serviço no gov.br</a></div>
+    <p class="muted small">O serviço do gov.br pede o login do proprietário.</p>
+    ${ja ? `<p class="small" style="color:var(--ok)">CRL-V já anexado em ${dt(ja.em)}.</p>` : ""}
+    <label for="cf">Arquivo do CRL-V (PDF, JPG ou PNG, até 10 MB)</label><input id="cf" type="file" accept="application/pdf,image/jpeg,image/png">
+    <button id="ca" style="width:100%;margin-top:10px">Anexar CRL-V</button><div id="cav"></div>`);
+  d.querySelectorAll("[data-copiar]").forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copiar); b.textContent = "Copiado!"; } catch { b.textContent = "Não copiou"; } }));
+  $("#ca", d).onclick = async (e) => {
+    const botao = e.currentTarget; botao.disabled = true;
+    if (await anexarDocumento(p.token, "CRLV", $("#cf", d).files[0], $("#cav", d))) { d.close(); d.remove(); rotear(); } else botao.disabled = false;
+  };
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-crlv]"), p = b && pacotes.find((x) => x.token === b.dataset.crlv);
+  if (p) emitirCrlv(p);
+});
+// Uma tela só para o andamento: o que já foi feito e o próximo passo. A vistoria pode ser pulada quando não é exigida.
+const PASSOS = {
+  recebido: ["Documentos recebidos"],
+  conferido: ["Documentos conferidos", "Marcar como conferido", ["recebido"]],
+  vistoria: ["Vistoria (quando exigida)", "Vistoria feita", ["conferido"]],
+  protocolado: ["Protocolo no Detran", "Protocolado", ["conferido", "vistoria"]],
+  concluido: ["Transferência concluída", "Concluir", ["protocolado"]],
+};
+function listaPassos(p) {
+  const idx = STATUS.findIndex((s) => s[0] === p.status), hist = p.historico || [];
+  return `<ol class="passos">${STATUS.map(([id], k) => {
+    const [nome, acao, depoisDe] = PASSOS[id];
+    const feito = k <= idx && (id !== "vistoria" || p.status === "vistoria" || hist.some((h) => h.status === "vistoria"));
+    const pulado = !feito && k < idx;
+    const em = id === "recebido" ? p.recebido_em : id === "concluido" ? p.concluido_em : hist.find((h) => h.status === id && h.por !== "Vendedor")?.em;
+    return `<li class="passo${feito ? " feito" : ""}"><span class="c">${feito ? "✓" : pulado ? "–" : ""}</span><span class="nome">${nome}</span>${feito && em ? `<span class="quando">${dt(em)}</span>` : pulado ? '<span class="quando">não exigida</span>' : ""}${depoisDe?.includes(p.status) ? `<button class="sm" data-passo="${id}">${acao}</button>` : ""}</li>`;
+  }).join("")}</ol>`;
+}
+
 async function paginaPacote(token, P) {
   const p = pacotes.find((x) => x.token === token);
   if (!p) return P({ ativo: "fila", titulo: "Pacote", sub: "", corpo: '<div class="cartao"><h2>Pacote não encontrado</h2><p class="muted">Ele pode ter sido cancelado pelo vendedor.</p><a class="btn" href="#/despachante/fila">Voltar à fila</a></div>' });
@@ -703,14 +778,14 @@ async function paginaPacote(token, P) {
   }
   const meusDocs = p.docs_despachante || [], urlMeus = {};
   if (meusDocs.length) { const { data } = await sb.storage.from("perfil").createSignedUrls(meusDocs.map((d) => d.arquivo), 3600); (data || []).forEach((x) => { if (x.signedUrl) urlMeus[x.path] = x.signedUrl; }); }
-  const f = p.ficha || {}, pend = p.pendencias || [], idx = STATUS.findIndex((s) => s[0] === p.status), prox = STATUS[idx + 1];
-  P({ ativo: "fila", titulo: `${titPacote(p)} · ${f.veiculo?.placa || ""}`, sub: `Recebido em ${dt(p.recebido_em)} · vendedor ${f.emissor?.nome || "—"}`, corpo: `
-    <div class="cartao" style="margin-bottom:14px"><div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span class="badge-st ${stCor(p.status)}">${stRot(p.status)}</span>${etapas(p.status)}</div>
-      <div class="acoes" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:end">
-        <div style="flex:1;min-width:200px"><label style="margin-top:0">Observação (opcional)</label><input id="nota" maxlength="200" placeholder="Ex.: documentos conferidos"></div>
-        ${prox ? `<button id="av" ${precisaOk(p) ? "disabled" : ""}>Avançar para: ${prox[2]}</button>` : ""}
-        <div><label style="margin-top:0">Prazo</label><input id="prazo" type="date" value="${p.prazo || ""}"></div><button class="sec" id="spz">Salvar prazo</button>
-        <button class="sec noprint" id="pr">Imprimir</button><button class="sec noprint" id="cp">Copiar dados</button></div>${prox && precisaOk(p) ? '<p class="muted small" style="margin-bottom:0">Para avançar, o vendedor precisa aprovar o valor do serviço.</p>' : ""}<div id="aviso"></div></div>
+  const f = p.ficha || {}, pend = p.pendencias || [], concluido = !emAberto(p);
+  P({ ativo: concluido ? "concluidas" : "fila", titulo: `${titPacote(p)} · ${f.veiculo?.placa || ""}`, sub: `Recebido em ${dt(p.recebido_em)} · vendedor ${f.emissor?.nome || "—"}`, corpo: `
+    <div class="cartao" style="margin-bottom:14px"><div class="cab"><h2>Andamento</h2><div style="display:flex;gap:8px"><button class="sec sm noprint" id="pr">Imprimir</button><button class="sec sm noprint" id="cp">Copiar dados</button></div></div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="badge-st ${stCor(p.status)}">${stRot(p.status)}</span>${seloPrazo(p)}</div>
+      ${concluido ? "" : `<div class="campo-prazo acoes${prazoDe(p) ? "" : " falta"}"><div><label for="prazo">Prazo${prazoDe(p) ? "" : " · preencha para avançar"}</label><div style="display:flex;gap:8px"><input id="prazo" type="date" value="${prazoDe(p)}"><button class="sec" id="spz">Salvar prazo</button></div></div>
+        <div style="flex:1;min-width:220px"><label for="nota">Observação (opcional, vai junto com a próxima etapa)</label><input id="nota" maxlength="200" placeholder="Ex.: documentos conferidos"></div></div>`}
+      ${listaPassos(p)}
+      ${concluido ? `<button data-crlv="${p.token}" class="noprint">Emitir CRL-V</button>` : '<p class="dica-falta" id="falta" role="status"></p>'}<div id="aviso"></div></div>
     <div class="cartao noprint" style="margin-bottom:14px"><div class="cab"><h2>Valor do serviço</h2></div>
       ${p.valor != null ? `<div class="item"><span class="dot ${SIT_VALOR[p.valor_status][0]}"></span><b style="font-size:20px">${reais(p.valor)}</b><span class="muted" style="flex:1">${esc(p.valor_descricao || "")}</span><span class="small">${SIT_VALOR[p.valor_status][1]}${p.valor_resposta_em ? " em " + dt(p.valor_resposta_em) : ""}</span></div>` : '<p class="muted" style="margin:0">Informe o valor para o vendedor aprovar. O processo só avança após a aprovação.</p>'}
       ${p.status === "concluido" ? "" : camposValor(p.valor != null ? "Enviar novo valor" : "Enviar para aprovação")}</div>
@@ -730,8 +805,18 @@ async function paginaPacote(token, P) {
     <div class="cartao"><h2>Histórico</h2>${[...(p.historico || [])].reverse().map((h) => `<div class="item"><span class="dot g"></span><b>${esc(stRot(h.status))}</b><span style="flex:1" class="muted">${esc(h.nota || "")}</span><span class="muted small">${dt(h.em)} · ${esc(h.por || "")}</span></div>`).join("") || '<p class="muted">Sem registros.</p>'}</div>` });
   const rec = async (fn, args) => { const { error } = await sb.rpc(fn, { p_token: token, ...args }); if (error) return msg($("#aviso"), /valor_nao_aprovado/.test(error.message || "") ? "O vendedor ainda não aprovou o valor do serviço." : "Não foi possível salvar agora."); rotear(); };
   if ($("#ve")) $("#ve").onclick = async () => { if (await enviarValor(token, $("#vv").value, $("#vd").value, $("#avval"))) rotear(); };
-  if ($("#av")) $("#av").onclick = () => rec("atualizar_pacote", { p_status: prox[0], p_nota: $("#nota").value || null });
-  $("#spz").onclick = () => $("#prazo").value ? rec("atualizar_pacote", { p_prazo: $("#prazo").value }) : msg($("#aviso"), "Escolha uma data.");
+  if (!concluido) {
+    // para avançar: prazo preenchido (pode ser na hora) e valor aprovado pelo vendedor
+    const bloqueio = () => {
+      const falta = [prazoDe(p) || $("#prazo").value ? "" : "preencher o prazo", precisaOk(p) ? "o vendedor aprovar o valor do serviço" : ""].filter(Boolean);
+      $("#falta").textContent = falta.length ? "Para avançar, falta " + falta.join(" e ") + "." : "";
+      document.querySelectorAll("[data-passo]").forEach((b) => (b.disabled = falta.length > 0));
+    };
+    $("#prazo").oninput = bloqueio;
+    bloqueio();
+    document.querySelectorAll("[data-passo]").forEach((b) => (b.onclick = () => rec("atualizar_pacote", { p_status: b.dataset.passo, p_nota: $("#nota").value || null, p_prazo: $("#prazo").value || null })));
+    $("#spz").onclick = () => $("#prazo").value ? rec("atualizar_pacote", { p_prazo: $("#prazo").value }) : msg($("#aviso"), "Escolha uma data.");
+  }
   $("#pa").onclick = async (ev) => {
     if (!$("#pt").value.trim()) return msg($("#aviso"), "Descreva a pendência.");
     const botao = ev.currentTarget; botao.disabled = true;
@@ -741,19 +826,7 @@ async function paginaPacote(token, P) {
     if (nova) sb.functions.invoke("enviar-push", { body: { envio_token: token, pendencia_id: nova.id } }).catch(() => {});
     rotear();
   };
-  $("#da").onclick = async () => {
-    const arq = $("#df").files[0];
-    if (!arq) return msg($("#aviso"), "Escolha o arquivo.");
-    const ext = (arq.name.split(".").pop() || "").toLowerCase();
-    if (!["pdf", "jpg", "jpeg", "png"].includes(ext)) return msg($("#aviso"), "Use PDF, JPG ou PNG.");
-    if (arq.size > 10 * 1024 * 1024) return msg($("#aviso"), "O arquivo passa de 10 MB.");
-    const caminho = `${user.id}/despachante/${token}/${Date.now()}.${ext}`;
-    const { error: eu } = await sb.storage.from("perfil").upload(caminho, arq, { contentType: arq.type || (ext === "pdf" ? "application/pdf" : "image/jpeg") });
-    if (eu) return msg($("#aviso"), "Não foi possível enviar o arquivo agora.");
-    const { error } = await sb.rpc("adicionar_documento_pacote", { p_token: token, p_nome: $("#dt").value, p_arquivo: caminho, p_tipo: ext });
-    if (error) { await sb.storage.from("perfil").remove([caminho]); return msg($("#aviso"), "Não foi possível registrar o documento."); }
-    rotear();
-  };
+  $("#da").onclick = async () => { if (await anexarDocumento(token, $("#dt").value, $("#df").files[0], $("#aviso"))) rotear(); };
   document.querySelectorAll("[data-rdoc]").forEach((b) => (b.onclick = () => rec("remover_documento_pacote", { p_id: b.dataset.rdoc })));
   document.querySelectorAll("[data-res]").forEach((b) => (b.onclick = () => rec("resolver_pendencia", { p_id: b.dataset.res })));
   if (temRespostaNova(p)) sb.rpc("marcar_respostas_vistas", { p_token: token }).then(({ error }) => { if (!error) { (p.pendencias || []).forEach((x) => { x.resposta_nova = false; }); pintarAlertas(); } }, () => {});   // já está na tela: deixa de ser nova

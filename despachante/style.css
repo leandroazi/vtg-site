@@ -103,12 +103,24 @@ a.item.liga { color:inherit; text-decoration:none; } a.faixa:hover, a.item.liga:
 .pacote .foto img { width:100%; height:100%; object-fit:cover; }
 .pacote .info { min-width:0; font-size:13px; } .pacote .info b { font-size:16px; display:block; }
 .pacote .acoes { display:flex; gap:8px; flex-wrap:wrap; }
-.etapas { display:flex; align-items:center; gap:0; flex-wrap:wrap; }
-.etapa { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
-.etapa .c { width:22px; height:22px; border-radius:50%; border:2px solid var(--stroke); display:grid; place-items:center; font-size:12px; }
-.etapa.feito { color:var(--txt); } .etapa.feito .c { background:var(--ok); border-color:var(--ok); color:#fff; }
-.etapa.atual { color:var(--txt); font-weight:600; } .etapa.atual .c { border-color:var(--azul2); }
-.etapa + .etapa::before { content:""; width:34px; height:2px; background:var(--stroke); margin:0 8px; }
+.passos { list-style:none; margin:14px 0 0; padding:0; }
+.passo { display:flex; align-items:center; gap:10px; min-height:46px; padding:8px 0; border-top:1px solid var(--stroke); flex-wrap:wrap; color:var(--muted); }
+.passo .c { width:22px; height:22px; flex:none; border-radius:50%; border:2px solid var(--stroke); display:grid; place-items:center; font-size:12px; }
+.passo .nome { flex:1; min-width:150px; } .passo .quando { font-size:12px; }
+.passo.feito { color:var(--txt); } .passo.feito .c { background:var(--ok); border-color:var(--ok); color:#fff; }
+/* prazo: campo em destaque enquanto vazio; alerta amarelo (a vencer) e vermelho piscando (vencido) */
+input[type=date] { color-scheme:dark; } :root[data-tema="claro"] input[type=date] { color-scheme:light; }
+.campo-prazo { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-top:4px; }
+.campo-prazo.falta input[type=date] { border-color:var(--warn); box-shadow:0 0 0 3px rgba(217,154,43,.25); }
+.campo-prazo.falta label[for=prazo], .dica-falta { color:var(--warn); }
+.dica-falta { font-size:13px; } p.dica-falta:empty { display:none; }
+.prazo-al { display:inline-block; padding:2px 9px; margin-left:4px; border-radius:999px; font-size:12px; font-weight:700; white-space:nowrap; }
+.prazo-al.amarelo { background:var(--warn); color:#0b1520; }
+.prazo-al.vermelho { background:var(--bad); color:#fff; animation:pisca-prazo 1.1s ease-in-out infinite; }
+.nav a .ponto-prazo { width:8px; height:8px; flex:none; border-radius:50%; margin-left:auto; }
+.nav a .ponto-prazo.amarelo { background:var(--warn); } .nav a .ponto-prazo.vermelho { background:var(--bad); animation:pisca-prazo 1.1s ease-in-out infinite; }
+@keyframes pisca-prazo { 50% { opacity:.3; } }
+@media (prefers-reduced-motion: reduce) { .prazo-al.vermelho, .nav a .ponto-prazo.vermelho { animation:none; } }
 .tabela { width:100%; border-collapse:collapse; font-size:14px; } .tabela td, .tabela th { padding:9px 8px; border-top:1px solid var(--stroke); text-align:left; }
 .tabela th { color:var(--muted); font-weight:500; font-size:13px; border-top:0; }
 dl.kv { margin:0; display:grid; grid-template-columns:minmax(120px,40%) 1fr; }
