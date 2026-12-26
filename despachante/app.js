@@ -1,6 +1,6 @@
 // VTG · portal web. Todas as permissões são verificadas no banco (RLS + funções); a tela só reflete o resultado.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
-import { numeroRecibo, desenharRecibo, pdfDeJpeg, carregarLogos, iniciais, fundoEscuro, MAX_ITENS } from "./recibo.js?v=26";
+import { numeroRecibo, desenharRecibo, pdfDeJpeg, carregarLogos, iniciais, fundoEscuro, MAX_ITENS } from "./recibo.js?v=27";
 
 // Endereço e chave pública do projeto (não são segredos)
 const BASE = "https://qcvjxcxqnqolsmgrbias.supabase.co";
@@ -32,7 +32,6 @@ const ICON = {
   card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>', users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6"/><path d="M17 4.5a3.5 3.5 0 0 1 0 7"/><path d="M19 14c2 .7 3 2.4 3 5"/>',
   file: '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/>', chart: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-8"/><path d="M22 20H2"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/>', bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 21a2 2 0 0 0 4 0"/>',
-  car: '<path d="M5 17h14M4 17v-5l2-5h12l2 5v5"/><circle cx="8" cy="17" r="1.6"/><circle cx="16" cy="17" r="1.6"/>', folder: '<path d="M3 6h7l2 2h9v11H3z"/>',
 };
 const ico = (n, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
@@ -50,9 +49,9 @@ const ACESSO_ABERTO = false;
 
 // ---------- estado ----------
 let user = null, papeis = [], escritorio = null, identidade = null, avisoLogin = "";
-const STATUS = [["recebido", "Recebido", "Documentos recebidos"], ["conferido", "Conferido", "Documentos conferidos"], ["vistoria", "Vistoria", "Vistoria"],
-  ["protocolado", "Protocolo", "Protocolado"], ["concluido", "Concluído", "Transferência concluída"]];
-const stRot = (s) => (STATUS.find((x) => x[0] === s) || [0, 0, "Enviado"])[2];
+const STATUS = [["recebido", "Documentos recebidos"], ["conferido", "Documentos conferidos"], ["vistoria", "Vistoria"],
+  ["protocolado", "Protocolado"], ["concluido", "Transferência concluída"]];
+const stRot = (s) => (STATUS.find((x) => x[0] === s) || [0, "Enviado"])[1];
 const stCor = (s) => ({ concluido: "b-ok", protocolado: "b-ok", vistoria: "b-warn", conferido: "b-ok", recebido: "b-gray" }[s] || "b-gray");
 
 async function carregarPerfil() {
@@ -150,8 +149,11 @@ async function pubFicha(token) {
     "Documento de uso restrito ao despachante contratado, para a finalidade de transferência do veículo. Contém dados pessoais (LGPD): não compartilhe nem guarde além do necessário. O link expira e pode ser cancelado pelo vendedor.");
   $("#pr").onclick = () => window.print();
   $("#rcv").onclick = () => { try { sessionStorage.setItem("giro_pacote", token); } catch {} history.replaceState(null, "", location.pathname); };
-  $("#cp").onclick = async (e) => { try { await navigator.clipboard.writeText(fichaTexto(f)); e.target.textContent = "Copiado!"; } catch { e.target.textContent = "Não foi possível copiar"; } };
+  ligarCopiar(f);
 }
+
+// botão "Copiar dados" (link público e pacote no portal)
+const ligarCopiar = (f) => ($("#cp").onclick = async (e) => { try { await navigator.clipboard.writeText(fichaTexto(f)); e.target.textContent = "Copiado!"; } catch { e.target.textContent = "Não foi possível copiar"; } });
 
 // ====================== entrada e login (só despachante) ======================
 // Este portal é só do despachante. O acesso do vendedor fica em outra pasta do site (/vendedor), com sessão própria.
@@ -236,15 +238,15 @@ async function entrarNoPortal() {
 async function sair() { await sb.auth.signOut(); user = null; papeis = []; escritorio = null; identidade = null; location.hash = "#/"; rotear(); }
 
 // ====================== estrutura do portal ======================
-function portal({ perfil, nav, ativo, titulo, sub, corpo }) {
+function portal({ nav, ativo, titulo, sub, corpo }) {
   const nome = nomeUsuario(), ini = (nome[0] || "U").toUpperCase();
-  const link = ([id, rot, ic, soon, badge]) => `<a href="#/${perfil}/${id}" class="${ativo === id ? "ativo" : ""} ${soon ? "soon" : ""}">${ico(ic)}<span>${rot}</span>${badge ? `<span class="badge">${badge}</span>` : ""}</a>`;
+  const link = ([id, rot, ic, , badge]) => `<a href="#/despachante/${id}" class="${ativo === id ? "ativo" : ""}">${ico(ic)}<span>${rot}</span>${badge ? `<span class="badge">${badge}</span>` : ""}</a>`;
   root.innerHTML = `<div class="shell"><aside class="side"><img class="logo" src="logo.png" alt="VTG"><div class="perfil">${ico("user", 18)} Despachante</div>
     <nav class="nav">${nav.map(link).join("")}</nav></aside>
     <div class="main"><div class="topo"><div class="tit"><h1>${esc(titulo)}</h1><p>${esc(sub || "")}</p></div>
       <div class="tools"><button class="icobtn" id="tm" title="Alternar tema">${getTema() === "escuro" ? "☀" : "☾"}</button><span class="usuario"><span class="avatar">${esc(ini)}</span><span class="nome">Olá, ${esc(nome)}</span></span><button class="sec sm" id="sair">Sair</button></div></div>
       <div class="conteudo">${corpo}</div></div></div>
-    <nav class="tabbar">${nav.filter((n) => ["painel", "fila", "solicitacoes", "clientes", "perfil", "inicio"].includes(n[0])).map(([id, rot, ic]) => `<a href="#/${perfil}/${id}" class="${ativo === id ? "ativo" : ""}"><span class="i">${ico(ic, 20)}</span>${rot.split(" ")[0]}</a>`).join("")}</nav>`;
+    <nav class="tabbar">${nav.filter((n) => ["painel", "fila", "solicitacoes", "clientes", "perfil"].includes(n[0])).map(([id, rot, ic]) => `<a href="#/despachante/${id}" class="${ativo === id ? "ativo" : ""}"><span class="i">${ico(ic, 20)}</span>${rot.split(" ")[0]}</a>`).join("")}</nav>`;
   $("#tm").onclick = alternarTema; $("#sair").onclick = sair;
   pintarAlertas();
 }
@@ -322,11 +324,10 @@ async function enviarValor(token, texto, descricao, aviso) {
 }
 // confirmação formal antes de enviar o valor ao vendedor
 function confirmarCobranca(token, valor, descricao) {
-  const p = pacotes.find((x) => x.token === token) || {}, f = p.ficha || {};
-  const linha = (rot, v) => `<div class="item"><span class="muted" style="width:130px;flex:none">${rot}</span><span style="flex:1;overflow-wrap:anywhere">${v}</span></div>`;
+  const p = pacotes.find((x) => x.token === token) || {};
   return new Promise((decidir) => {
     const d = modal(`<h2>Confirmação de cobrança</h2><p class="muted">Confira os dados antes de enviar o valor para aprovação.</p>
-      ${linha("Processo", `${esc(titPacote(p))} · ${esc(f.veiculo?.placa || "")}`)}${linha("Vendedor", esc(f.emissor?.nome || "—"))}${linha("Descrição", esc(String(descricao || "").trim() || "Serviço de despachante"))}${linha("Valor do serviço", `<b style="font-size:20px">${reais(valor)}</b>`)}
+      ${linhaDado("Processo", esc(procRot(p)))}${linhaDado("Vendedor", esc(vendedorNome(p)))}${linhaDado("Descrição", esc(String(descricao || "").trim() || "Serviço de despachante"))}${linhaDado("Valor do serviço", `<b style="font-size:20px">${reais(valor)}</b>`)}
       ${lancamentos(p).length ? `<p class="muted small">Este valor será somado aos já enviados neste processo (${reais(totalDe(p))}).</p>` : ""}
       <p class="muted small">Ao confirmar, o vendedor será notificado para aprovar ou recusar o valor, e o processo só avança após a aprovação. O pagamento é acertado diretamente entre as partes, fora do VTG.</p>
       <button id="cok" style="width:100%">Confirmar e enviar para aprovação</button>`);
@@ -339,9 +340,9 @@ function confirmarCobranca(token, valor, descricao) {
 }
 const camposValor = (rotulo) => `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><input id="vv" inputmode="decimal" style="width:170px" placeholder="Valor (ex.: 450,00)"><input id="vd" maxlength="120" style="flex:1;min-width:200px" placeholder="Descrição (opcional): taxas e honorários"><button id="ve">${rotulo}</button></div><div id="avval"></div>`;
 function novaCobranca() {
-  const abertos = pacotes.filter((p) => p.status !== "concluido");
+  const abertos = pacotes.filter(emAberto);
   if (!abertos.length) return modal('<h2>Nova cobrança</h2><p class="muted">Nenhum processo em aberto. A cobrança é feita sobre um pacote recebido.</p>');
-  const d = modal(`<h2>Nova cobrança</h2><label>Processo</label><select id="vp" style="width:100%">${abertos.map((p) => `<option value="${esc(p.token)}">${esc(titPacote(p))} · ${esc(p.ficha?.veiculo?.placa || "")} · ${esc(p.ficha?.emissor?.nome || "vendedor")}${lancamentos(p).length ? " · " + reais(totalDe(p)) : ""}</option>`).join("")}</select>${camposValor("Enviar para aprovação")}`);
+  const d = modal(`<h2>Nova cobrança</h2><label>Processo</label><select id="vp" style="width:100%">${abertos.map((p) => `<option value="${esc(p.token)}">${esc(procRot(p))} · ${esc(p.ficha?.emissor?.nome || "vendedor")}${lancamentos(p).length ? " · " + reais(totalDe(p)) : ""}</option>`).join("")}</select>${camposValor("Enviar para aprovação")}`);
   $("#ve", d).onclick = async () => {
     if (await enviarValor($("#vp", d).value, $("#vv", d).value, $("#vd", d).value, $("#avval", d))) { d.close(); d.remove(); rotear(); }
   };
@@ -351,7 +352,7 @@ const ultimosValores = () => todosLancamentos().sort((a, b) => new Date(b.em) - 
 function linhaValor(i) {
   const [cor, texto] = SIT_VALOR[i.status] || ["n", i.status], pago = pagamentoDe(i.p, i);
   const quando = pago ? pago.pago_em : i.status !== "aguardando" ? i.resposta_em : null;
-  return `<tr><td><a href="#/despachante/pacote/${i.p.token}">${esc(titPacote(i.p))} · ${esc(i.p.ficha?.veiculo?.placa || "")}</a></td><td>${esc(i.p.ficha?.emissor?.nome || "—")}</td><td><b>${reais(i.valor)}</b><div class="muted small">${esc(i.descricao || "")}</div></td><td><span class="dot ${pago ? "g" : cor}" style="display:inline-block;margin-right:6px"></span>${pago ? "Pago" : texto}${quando ? `<div class="muted small">em ${dt(quando)}</div>` : ""}</td><td class="muted">${dt(i.em)}</td><td>${pago ? "" : botaoExcluir(i.p, i)}</td></tr>`;
+  return `<tr><td><a href="#/despachante/pacote/${i.p.token}">${esc(procRot(i.p))}</a></td><td>${esc(vendedorNome(i.p))}</td><td><b>${reais(i.valor)}</b><div class="muted small">${esc(i.descricao || "")}</div></td><td><span class="dot ${pago ? "g" : cor}" style="display:inline-block;margin-right:6px"></span>${pago ? "Pago" : texto}${quando ? `<div class="muted small">em ${dt(quando)}</div>` : ""}</td><td class="muted">${dt(i.em)}</td><td>${pago ? "" : botaoExcluir(i.p, i)}</td></tr>`;
 }
 // ---------- financeiro: cobranças, pagamentos recebidos e recibos ----------
 const pagosDe = (p) => p.pagamentos || [];
@@ -360,7 +361,6 @@ const itensDe = (p) => (p.valores?.length ? p.valores : p.valor != null ? [{ id:
 const lancamentos = (p) => itensDe(p).filter((i) => !i.excluido_em);
 const pagamentoDe = (p, i) => pagosDe(p).find((x) => x.item_id === i.id);
 const aReceberDe = (p) => lancamentos(p).filter((i) => i.status === "aprovado" && !pagamentoDe(p, i));
-const aReceber = (p) => aReceberDe(p).length > 0;
 const totalDe = (p) => somaDe(lancamentos(p).filter((i) => i.status !== "recusado"));
 const todosLancamentos = (sit) => pacotes.flatMap((p) => lancamentos(p).filter((i) => !sit || i.status === sit).map((i) => ({ ...i, p })));
 const todosAReceber = () => pacotes.flatMap((p) => aReceberDe(p).map((i) => ({ ...i, p })));
@@ -429,7 +429,7 @@ async function emitirRecibo(itens) {
     logos, emissao: new Date().toLocaleDateString("pt-BR", { timeZone: "America/Bahia" }),
     numero, emissor: escritorio || {}, responsavel: { nome: identidade?.nome, cpf: cpfRecibo }, vendedor: vendedorNome(itens[0].p), total: somaDe(itens),
     hoje: new Date().toLocaleDateString("pt-BR", { timeZone: "America/Bahia", day: "numeric", month: "long", year: "numeric" }),
-    itens: itens.map((x) => ({ data: dt(x.pago_em, { dateStyle: "short" }), placa: x.p.ficha?.veiculo?.placa || "", veiculo: titPacote(x.p), descricao: x.descricao || "Serviço de despachante", forma: x.forma, valor: x.valor })),
+    itens: itens.map((x) => ({ data: dia(x.pago_em), placa: x.p.ficha?.veiculo?.placa || "", veiculo: titPacote(x.p), descricao: x.descricao || "Serviço de despachante", forma: x.forma, valor: x.valor })),
   }, document.createElement("canvas"));
   const jpeg = Uint8Array.from(atob(folha.toDataURL("image/jpeg", 0.92).split(",")[1]), (c) => c.charCodeAt(0));
   const arquivo = new File([pdfDeJpeg(jpeg, folha.width, folha.height)], nomeDoc + ".pdf", { type: "application/pdf" });
@@ -464,7 +464,7 @@ function ligarBotoesPagamento() {
 // tela do pacote: um lançamento por linha, com o que dá para fazer em cada um
 function blocoLancamentos(p) {
   const itens = lancamentos(p), lista = pagosDe(p);
-  const pago = (x) => `<span class="muted small">pago em ${dt(x.pago_em, { dateStyle: "short" })}${x.forma ? " · " + esc(x.forma) : ""}</span><button class="sec sm" data-recibo="${esc(x.id)}">Emitir recibo</button><button class="sec sm" data-desfazer="${esc(x.id)}">Desfazer</button>`;
+  const pago = (x) => `<span class="muted small">pago em ${dia(x.pago_em)}${x.forma ? " · " + esc(x.forma) : ""}</span><button class="sec sm" data-recibo="${esc(x.id)}">Emitir recibo</button><button class="sec sm" data-desfazer="${esc(x.id)}">Desfazer</button>`;
   const linha = (i) => {
     const x = pagamentoDe(p, i), [cor, texto] = SIT_VALOR[i.status] || ["n", i.status];
     const situacao = x ? pago(x) : `<span class="small">${texto}${i.resposta_em ? " em " + dt(i.resposta_em) : ""}</span>${i.status === "aprovado" ? botaoPagar(p, i, "Confirmar pagamento") : ""}${botaoExcluir(p, i)}`;
@@ -494,7 +494,7 @@ function ligarPagamentos(p) {
 }
 function paginaFinanceiro(P) {
   const de = todosLancamentos, receber = todosAReceber(), pagos = todosPagos();
-  const mes = hojeISO().slice(0, 7), doMes = pagos.filter((x) => diaBahia(x.pago_em).startsWith(mes));
+  const mes = hojeISO().slice(0, 7), doMes = pagos.filter((x) => diaBahia(x.pago_em).startsWith(mes)), enviados = ultimosValores();
   for (const id of marcados) if (!pagos.some((x) => x.id === id)) marcados.delete(id);
   const kpi = (rot, lista, unidade) => `<div class="kpi"><div class="l">${rot}</div><div class="v">${reais(somaDe(lista))}</div><div class="s">${lista.length} ${unidade}</div></div>`;
   P({ ativo: "financeiro", titulo: "Financeiro", sub: "Cobranças, pagamentos recebidos e recibos. O pagamento é feito fora do VTG.", corpo: `
@@ -503,9 +503,9 @@ function paginaFinanceiro(P) {
     <div class="cartao" style="margin-top:16px"><div class="cab"><h2>A receber</h2></div>
       ${receber.map((i) => `<div class="item quebra"><span class="dot a"></span><span style="flex:1;min-width:180px"><a href="#/despachante/pacote/${i.p.token}">${esc(procRot(i.p))}</a><div class="muted small">${esc(vendedorNome(i.p))} · ${esc(i.descricao || "Serviço de despachante")} · aprovado em ${dt(i.resposta_em)}</div></span><b>${reais(i.valor)}</b>${botaoPagar(i.p, i, "Confirmar pagamento")}</div>`).join("") || '<p class="muted">Nenhum valor aprovado aguardando pagamento.</p>'}</div>
     <div class="cartao" style="margin-top:16px"><div class="cab"><h2>Pagamentos recebidos</h2>${pagos.length ? '<button id="rm">Emitir recibo</button>' : ""}</div>
-      ${pagos.length ? `<p class="muted small" style="margin-top:0">Marque um ou mais pagamentos do mesmo vendedor e toque em Emitir recibo.</p><div style="overflow-x:auto"><table class="tabela"><tr><th></th><th>Recebido em</th><th>Processo</th><th>Vendedor</th><th>Forma</th><th>Valor</th><th></th></tr>${pagos.map((x) => `<tr><td><input type="checkbox" data-marca="${esc(x.id)}" aria-label="Incluir no recibo" style="width:auto"${marcados.has(x.id) ? " checked" : ""}></td><td class="muted">${dt(x.pago_em, { dateStyle: "short" })}</td><td><a href="#/despachante/pacote/${x.p.token}">${esc(procRot(x.p))}</a></td><td>${esc(vendedorNome(x.p))}</td><td>${esc(x.forma || "—")}</td><td><b>${reais(x.valor)}</b></td><td><button class="sec sm" data-desfazer="${esc(x.id)}">Desfazer</button></td></tr>`).join("")}</table></div>` : '<p class="muted">Nenhum pagamento confirmado ainda.</p>'}</div>
+      ${pagos.length ? `<p class="muted small" style="margin-top:0">Marque um ou mais pagamentos do mesmo vendedor e toque em Emitir recibo.</p><div style="overflow-x:auto"><table class="tabela"><tr><th></th><th>Recebido em</th><th>Processo</th><th>Vendedor</th><th>Forma</th><th>Valor</th><th></th></tr>${pagos.map((x) => `<tr><td><input type="checkbox" data-marca="${esc(x.id)}" aria-label="Incluir no recibo" style="width:auto"${marcados.has(x.id) ? " checked" : ""}></td><td class="muted">${dia(x.pago_em)}</td><td><a href="#/despachante/pacote/${x.p.token}">${esc(procRot(x.p))}</a></td><td>${esc(vendedorNome(x.p))}</td><td>${esc(x.forma || "—")}</td><td><b>${reais(x.valor)}</b></td><td><button class="sec sm" data-desfazer="${esc(x.id)}">Desfazer</button></td></tr>`).join("")}</table></div>` : '<p class="muted">Nenhum pagamento confirmado ainda.</p>'}</div>
     <div class="cartao" style="margin-top:16px"><div class="cab"><h2>Valores enviados</h2><button id="nc">Nova cobrança</button></div>
-      ${ultimosValores().length ? `<div style="overflow-x:auto"><table class="tabela"><tr><th>Processo</th><th>Vendedor</th><th>Valor</th><th>Situação</th><th>Enviado em</th><th></th></tr>${ultimosValores().map(linhaValor).join("")}</table></div>` : '<p class="muted">Nenhum valor enviado ainda.</p>'}</div>` });
+      ${enviados.length ? `<div style="overflow-x:auto"><table class="tabela"><tr><th>Processo</th><th>Vendedor</th><th>Valor</th><th>Situação</th><th>Enviado em</th><th></th></tr>${enviados.map(linhaValor).join("")}</table></div>` : '<p class="muted">Nenhum valor enviado ainda.</p>'}</div>` });
   $("#nc").onclick = novaCobranca;
   ligarBotoesPagamento();
   const botao = $("#rm"), rotulo = () => { if (botao) { botao.textContent = marcados.size ? `Emitir recibo (${marcados.size})` : "Emitir recibo"; botao.disabled = !marcados.size; } };
@@ -639,17 +639,13 @@ function pedirDocumentos(p, faltam) {
 async function paginaDocumentos(P) {
   const recebidos = pacotes.flatMap((p) => (p.ficha?.documentos || []).map((x) => ({ ...x, p, em: p.recebido_em })));
   const anexados = pacotes.flatMap((p) => (p.docs_despachante || []).map((x) => ({ ...x, p })));
-  const caminhos = [...recebidos, ...anexados].map((x) => x.arquivo).filter(Boolean), url = {};
-  for (let i = 0; i < caminhos.length; i += 100) {
-    const { data } = await sb.storage.from("perfil").createSignedUrls(caminhos.slice(i, i + 100), 3600);
-    (data || []).forEach((x) => { if (x.signedUrl) url[x.path] = x.signedUrl; });
-  }
+  const url = await urlsAssinadas([...recebidos, ...anexados].map((x) => x.arquivo).filter(Boolean));
   if (!location.hash.startsWith("#/despachante/documentos")) return;   // mudou de tela enquanto carregava
   const tem = (p, nome) => (p.ficha?.documentos || []).some((x) => x.nome === nome) || (nome.startsWith("ATPV") && (p.docs_despachante || []).some((x) => x.nome === "CRV / ATPV-e"));
   const faltas = pacotes.filter(emAberto).map((p) => ({ p, faltam: DOCS_VENDA.filter((n) => !tem(p, n)) })).filter((x) => x.faltam.length);
   const semCrlv = pacotes.filter((p) => !emAberto(p) && !(p.docs_despachante || []).some((x) => x.nome === "CRLV"));
   const chave = (p, extra = "") => esc(`${procRot(p)} ${vendedorNome(p)} ${p.ficha?.comprador?.nome || ""} ${extra}`.toLowerCase());
-  const linha = (x, cor) => `<div class="item quebra" data-busca="${chave(x.p, x.nome)}"><span class="dot ${url[x.arquivo] ? cor : "a"}"></span><span style="flex:1;min-width:180px">${esc(x.nome)}<div class="muted small"><a href="#/despachante/pacote/${x.p.token}">${esc(procRot(x.p))}</a> · ${esc(vendedorNome(x.p))} · ${dt(x.em, { dateStyle: "short" })}</div></span>${url[x.arquivo] ? `<a class="btn sec sm" href="${esc(url[x.arquivo])}" target="_blank" rel="noopener">Abrir ${esc((x.tipo || "").toUpperCase())}</a>` : '<span class="muted small">arquivo indisponível</span>'}</div>`;
+  const linha = (x, cor) => `<div class="item quebra" data-busca="${chave(x.p, x.nome)}"><span class="dot ${url[x.arquivo] ? cor : "a"}"></span><span style="flex:1;min-width:180px">${esc(x.nome)}<div class="muted small"><a href="#/despachante/pacote/${x.p.token}">${esc(procRot(x.p))}</a> · ${esc(vendedorNome(x.p))} · ${dia(x.em)}</div></span>${url[x.arquivo] ? `<a class="btn sec sm" href="${esc(url[x.arquivo])}" target="_blank" rel="noopener">Abrir ${esc((x.tipo || "").toUpperCase())}</a>` : '<span class="muted small">arquivo indisponível</span>'}</div>`;
   const falta = (p, texto, botao) => `<div class="item quebra" data-busca="${chave(p)}"><span class="dot a"></span><span style="flex:1;min-width:180px"><a href="#/despachante/pacote/${p.token}">${esc(procRot(p))}</a><div class="muted small">${esc(vendedorNome(p))} · ${texto}</div></span>${botao}</div>`;
   const cartao = (tit, itens, vazio) => `<div class="cartao" style="margin-bottom:14px"><div class="cab"><h2>${tit}</h2><span class="pill">${itens.length}</span></div>${itens.join("") || `<p class="muted">${vazio}</p>`}</div>`;
   P({ ativo: "documentos", titulo: "Documentos", sub: "Documentos de todos os seus processos.", corpo: `
@@ -665,6 +661,15 @@ async function paginaDocumentos(P) {
   document.querySelectorAll("[data-pedir]").forEach((b) => (b.onclick = () => { const x = faltas.find((y) => y.p.token === b.dataset.pedir); pedirDocumentos(x.p, x.faltam); }));
 }
 
+// endereços temporários (1 h) dos arquivos privados, em lotes de 100: { caminho: url }
+async function urlsAssinadas(caminhos, url = {}) {
+  for (let i = 0; i < caminhos.length; i += 100) {
+    const { data } = await sb.storage.from("perfil").createSignedUrls(caminhos.slice(i, i + 100), 3600);
+    (data || []).forEach((x) => { if (x.signedUrl) url[x.path] = x.signedUrl; });
+  }
+  return url;
+}
+
 async function carregarPacotes() {
   try { await sb.rpc("receber_do_escritorio"); } catch {}
   const { data, error } = await sb.from("envios_despachante")
@@ -672,7 +677,7 @@ async function carregarPacotes() {
     .eq("despachante_id", user.id).order("recebido_em", { ascending: false });
   pacotes = error ? [] : data || [];
   const paths = pacotes.map((p) => (p.fotos || [])[0]).filter((x) => x && !fotoUrl[x]);
-  if (paths.length) { const { data: u } = await sb.storage.from("perfil").createSignedUrls(paths, 3600); (u || []).forEach((x) => { if (x.signedUrl) fotoUrl[x.path] = x.signedUrl; }); }
+  await urlsAssinadas(paths, fotoUrl);
   return !error;
 }
 // pacote novo: recebido e ainda não aberto neste navegador (o menu "Fila de pacotes" pisca até abrir)
@@ -802,7 +807,7 @@ const RECORTES = {
   vence7: ["prazo nos próximos 7 dias", (p) => emAberto(p) && prazoDe(p) >= hojeISO() && prazoDe(p) <= hojeISO(7)],
   semprazo: ["sem prazo definido", (p) => emAberto(p) && !prazoDe(p)],
   semvalor: ["sem valor enviado", (p) => emAberto(p) && p.valor == null],
-  mes: ["concluídas neste mês", (p) => !!p.concluido_em && String(dt(p.concluido_em, { year: "numeric", month: "2-digit" })) === String(dt(new Date().toISOString(), { year: "numeric", month: "2-digit" }))],
+  mes: ["concluídas neste mês", (p) => !!p.concluido_em && dt(p.concluido_em, { year: "numeric", month: "2-digit" }) === dt(new Date().toISOString(), { year: "numeric", month: "2-digit" })],
 };
 // caixa do painel: vira link quando há o que abrir
 function caixaPainel(rotulo, numero, detalhe, destino, temAtividade, classe = "") {
@@ -811,7 +816,7 @@ function caixaPainel(rotulo, numero, detalhe, destino, temAtividade, classe = ""
 }
 function resumoPainel(conc) {
   const conta = (k) => pacotes.filter(RECORTES[k][1]).length;
-  const etapa = STATUS.map(([id, , nome]) => ({ id, nome, n: pacotes.filter((p) => p.status === id).length }));
+  const etapa = STATUS.map(([id, nome]) => ({ id, nome, n: pacotes.filter((p) => p.status === id).length }));
   const maior = Math.max(1, ...etapa.map((e) => e.n));
   const faixas = etapa.map((e) => {
     const dentro = `<span>${e.nome}</span><span class="trilho"><span class="barra" style="width:${(e.n / maior) * 100}%"></span></span><b class="num">${e.n}</b>`;
@@ -850,7 +855,7 @@ function cartaoPacote(p) {
   const v = p.ficha?.veiculo || {}, c = p.ficha?.comprador || {}, f = (p.fotos || [])[0];
   const pend = abertas(p).length;
   return `<div class="pacote"><div class="corpo"><div class="foto">${f && fotoUrl[f] ? `<img src="${esc(fotoUrl[f])}" alt="">` : "Sem foto"}</div>
-    <div class="info"><b>${esc(titPacote(p))}</b><div>${esc(v.placa || "")}</div><div class="muted">Vendedor: ${esc(p.ficha?.emissor?.nome || "—")}</div><div class="muted">Comprador: ${esc(c.nome || "—")}</div>
+    <div class="info"><b>${esc(titPacote(p))}</b><div>${esc(v.placa || "")}</div><div class="muted">Vendedor: ${esc(vendedorNome(p))}</div><div class="muted">Comprador: ${esc(c.nome || "—")}</div>
     <div class="selos"><span class="badge-st ${stCor(p.status)}" style="font-size:12px;padding:3px 10px">${stRot(p.status)}</span>${temRespostaNova(p) ? seloNova : ""}${pacoteNovo(p, vistos()) ? seloNova.replace("resposta nova", "pacote novo") : ""}</div>
     <div style="margin-top:4px" class="${emAberto(p) && !prazoDe(p) ? "dica-falta" : "muted"}">Prazo: ${prazoDe(p) ? diaPrazo(p) : emAberto(p) ? "preencha para avançar" : "não definido"} ${seloPrazo(p)}</div><div class="muted">Valor: ${p.valor_status ? `${reais(totalDe(p) || p.valor)}${lancamentos(p).length > 1 ? ` em ${lancamentos(p).length} lançamentos` : ""} · ${SIT_VALOR[p.valor_status][1].toLowerCase()}` : "não informado"}</div></div></div>
     <div class="acoes"><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Abrir pacote</a>${emAberto(p) ? `<a class="btn sec sm" href="#/despachante/pacote/${p.token}">Pendências${pend ? " (" + pend + ")" : ""}</a>` : `<button class="sec sm" data-crlv="${p.token}">Emitir CRL-V</button>`}</div></div>`;
@@ -932,15 +937,14 @@ async function despachante(sub, arg) {
   identidade = ident;
   await Promise.all([carregarPacotes(), carregarVinculos()]);
   await carregarNaoLidas();
-  const emAnd = pacotes.filter((p) => p.status !== "concluido"), conc = pacotes.filter((p) => p.status === "concluido");
-  const pendAll = pacotes.filter(emAberto).flatMap((p) => abertas(p).map((x) => ({ ...x, p })));
+  const emAnd = pacotes.filter(emAberto), conc = pacotes.filter((p) => !emAberto(p));
+  const pendAll = emAnd.flatMap((p) => abertas(p).map((x) => ({ ...x, p }))).sort((a, b) => new Date(b.em) - new Date(a.em));
   const nav = NAV_D.map((n) => { const m = [...n]; if (n[0] === "pendencias") m[4] = pendAll.length || ""; if (n[0] === "solicitacoes") m[4] = pendentesVinc().length || ""; if (n[0] === "financeiro") m[4] = pacotes.filter((p) => p.valor_status === "aguardando").length || ""; return m; });
-  const P = (o) => portal({ perfil: "despachante", nav, ...o });
+  const P = (o) => portal({ nav, ...o });
   if (sub === "painel") {
     const hoje = pacotes.filter((p) => mesmoDia(p.recebido_em)), hojeOk = hoje.filter((p) => p.status === "concluido").length;
     const mes = conc.filter(RECORTES.mes[1]);
     const urg = pendAll.filter((x) => x.urgente).length, aguard = pacotes.filter((p) => p.status === "recebido").length;
-    pendAll.sort((a, b) => new Date(b.em) - new Date(a.em));
     P({ ativo: "painel", titulo: "Painel do despachante", sub: "Acompanhe transferências, pacotes e pendências.", corpo: `
       ${pendentesVinc().length ? `<div class="banner" style="border-color:var(--warn)"><span class="ico">${ico("bell", 34)}</span><div class="t"><b>${pendentesVinc().length} solicitação(ões) de vínculo</b><span class="muted">Vendedores pedindo para trabalhar com você.</span></div><a class="btn" href="#/despachante/solicitacoes">Analisar</a></div>` : ""}
       ${pacotes.filter(temRespostaNova).map((p) => { const x = (p.pendencias || []).find((y) => y.resposta_nova), r = (x.respostas || []).at(-1); return `<div class="banner" style="border-color:var(--ok)"><span class="ico">${ico("bell", 34)}</span><div class="t"><b>Resposta nova · ${esc(titPacote(p))} ${esc(p.ficha?.veiculo?.placa || "")}</b><span class="muted">“${esc(r?.texto || "")}” · sobre: ${esc(x.texto)}</span></div><a class="btn" href="#/despachante/pacote/${p.token}">Ver resposta</a></div>`; }).join("")}
@@ -975,7 +979,6 @@ async function despachante(sub, arg) {
     return;
   }
   if (sub === "pendencias") {
-    pendAll.sort((a, b) => new Date(b.em) - new Date(a.em));
     P({ ativo: "pendencias", titulo: "Pendências", sub: `${pendAll.length} em aberto`, corpo: `<div class="cartao">${pendAll.map((x) => `<a class="item" style="color:inherit;text-decoration:none" href="#/despachante/pacote/${x.p.token}"><span class="dot ${x.urgente ? "r" : "a"}"></span><b>${esc(titPacote(x.p))}</b><span class="muted">${esc(x.p.ficha?.veiculo?.placa || "")}</span><span style="flex:1">${esc(x.texto)}${(x.respostas || []).length ? `<br><span class="muted small">Vendedor: ${esc(x.respostas.at(-1).texto)}</span>` : ""}</span>${x.resposta_nova ? seloNova : ""}<span class="muted small">${dt(x.em)}</span></a>`).join("") || '<p class="muted">Nenhuma pendência aberta.</p>'}</div>` });
     return;
   }
@@ -1081,15 +1084,13 @@ async function paginaPacote(token, P) {
   marcarVisto(token);
   let fotos = [], docs = [];
   if ((p.fotos || []).length) {
-    const { data } = await sb.storage.from("perfil").createSignedUrls(p.fotos, 3600);
-    const url = {}; (data || []).forEach((x) => { if (x.signedUrl) url[x.path] = x.signedUrl; });
+    const url = await urlsAssinadas(p.fotos);
     fotos = p.fotos.filter((c) => !c.includes("/docs/")).map((c) => url[c]).filter(Boolean);
     docs = ((p.ficha || {}).documentos || []).map((d) => ({ nome: d.nome, tipo: d.tipo, url: url[d.arquivo] })).filter((d) => d.url);
   }
-  const meusDocs = p.docs_despachante || [], urlMeus = {};
-  if (meusDocs.length) { const { data } = await sb.storage.from("perfil").createSignedUrls(meusDocs.map((d) => d.arquivo), 3600); (data || []).forEach((x) => { if (x.signedUrl) urlMeus[x.path] = x.signedUrl; }); }
+  const meusDocs = p.docs_despachante || [], urlMeus = await urlsAssinadas(meusDocs.map((d) => d.arquivo));
   const f = p.ficha || {}, pend = p.pendencias || [], concluido = !emAberto(p);
-  P({ ativo: concluido ? "concluidas" : "fila", titulo: `${titPacote(p)} · ${f.veiculo?.placa || ""}`, sub: `Recebido em ${dt(p.recebido_em)} · vendedor ${f.emissor?.nome || "—"}`, corpo: `
+  P({ ativo: concluido ? "concluidas" : "fila", titulo: procRot(p), sub: `Recebido em ${dt(p.recebido_em)} · vendedor ${vendedorNome(p)}`, corpo: `
     <div class="cartao" style="margin-bottom:14px"><div class="cab"><h2>Andamento</h2><div style="display:flex;gap:8px"><button class="sec sm noprint" id="pr">Imprimir</button><button class="sec sm noprint" id="cp">Copiar dados</button></div></div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="badge-st ${stCor(p.status)}">${stRot(p.status)}</span>${seloPrazo(p)}</div>
       ${concluido ? "" : `<div class="campo-prazo acoes${prazoDe(p) ? "" : " falta"}"><div><label for="prazo">Prazo${prazoDe(p) ? "" : " · preencha para avançar"}</label><div style="display:flex;gap:8px"><input id="prazo" type="date" value="${prazoDe(p)}"><button class="sec" id="spz">Salvar prazo</button></div></div>
@@ -1142,7 +1143,7 @@ async function paginaPacote(token, P) {
   document.querySelectorAll("[data-res]").forEach((b) => (b.onclick = () => rec("resolver_pendencia", { p_id: b.dataset.res })));
   if (temRespostaNova(p)) sb.rpc("marcar_respostas_vistas", { p_token: token }).then(({ error }) => { if (!error) { (p.pendencias || []).forEach((x) => { x.resposta_nova = false; }); pintarAlertas(); } }, () => {});   // já está na tela: deixa de ser nova
   $("#pr").onclick = () => window.print();
-  $("#cp").onclick = async (e) => { try { await navigator.clipboard.writeText(fichaTexto(f)); e.target.textContent = "Copiado!"; } catch { e.target.textContent = "Não foi possível copiar"; } };
+  ligarCopiar(f);
 }
 
 function paginaPerfil(P) {

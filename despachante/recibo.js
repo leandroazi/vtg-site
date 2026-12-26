@@ -105,9 +105,9 @@ export function desenharRecibo(d, canvas) {
     return y + ls.length * altura;
   };
   const caixa = (x, y, largura, altura, cor, raio = 14) => { c.fillStyle = cor; c.beginPath(); if (c.roundRect) c.roundRect(x, y, largura, altura, raio); else c.rect(x, y, largura, altura); c.fill(); };
-  const logo = (img, x, y, altura, alfa = 1) => {
+  const logo = (img, x, y, altura) => {
     if (!img) return false;
-    c.globalAlpha = alfa; c.drawImage(img, x, y, altura * img.naturalWidth / img.naturalHeight, altura); c.globalAlpha = 1;
+    c.drawImage(img, x, y, altura * img.naturalWidth / img.naturalHeight, altura);
     return true;
   };
   const e = d.emissor || {}, r = d.responsavel || {}, logos = d.logos || {};
