@@ -1,4 +1,6 @@
 // Recibo do despachante: número, valor por extenso, desenho da folha A4 e PDF, tudo no próprio navegador.
+// A folha é clara (gasta pouca tinta), leva a marca VTG como marca d'água e o QR Code da conferência.
+import { qr } from "./qr.js?v=28";
 
 const UNIDADES = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"];
 const DEZENAS = ["", "", "vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"];
@@ -62,11 +64,11 @@ function linhas(c, texto, largura) {
   return saida;
 }
 
-// logo do VTG (rodapé) e a de quem emite (cabeçalho; sem ela, valem as iniciais)
+// logo do VTG (rodapé e marca d'água, na versão para fundo claro) e a de quem emite (cabeçalho; sem ela, valem as iniciais)
 export async function carregarLogos(arquivoEmissor) {
   const abrir = async (src) => { try { const i = new Image(); i.src = src; await i.decode(); return i; } catch { return null; } };
   const url = arquivoEmissor ? URL.createObjectURL(arquivoEmissor) : "";
-  const [vtg, emissor] = await Promise.all([abrir("logo.png"), url ? abrir(url) : null]);
+  const [vtg, emissor] = await Promise.all([abrir("logo-claro.png"), url ? abrir(url) : null]);
   if (url) URL.revokeObjectURL(url);
   return { vtg, emissor };
 }
@@ -78,7 +80,7 @@ export function iniciais(nome) {
   return p.slice(0, 2).map((x) => x[0]).join("").toUpperCase() || "—";
 }
 
-// logo quase branca com fundo transparente: só aparece sobre fundo escuro
+// logo quase branca com fundo transparente: só aparece sobre fundo escuro (no recibo ela é impressa em chumbo)
 export function fundoEscuro(img) {
   const tela = document.createElement("canvas"); tela.width = tela.height = 40;
   const g = tela.getContext("2d"); g.drawImage(img, 0, 0, 40, 40);
@@ -89,7 +91,24 @@ export function fundoEscuro(img) {
 }
 
 // mesmas cores dos documentos do app (laudo em PDF)
-const TINTA = "#0b1b2b", SUAVE = "#5b6b7d", FUNDO = "#f3f6fa", GRAFITE = "#06111e", PRATA = "#c9d6e4";
+const TINTA = "#0b1b2b", SUAVE = "#5b6b7d", FUNDO = "#f3f6fa", BORDA = "#d5dde8";
+
+// logo clara demais para o papel: repinta de chumbo, mantendo o recorte
+function emChumbo(img) {
+  const tela = document.createElement("canvas"); tela.width = img.naturalWidth; tela.height = img.naturalHeight;
+  const g = tela.getContext("2d"); g.drawImage(img, 0, 0);
+  g.globalCompositeOperation = "source-in"; g.fillStyle = TINTA; g.fillRect(0, 0, tela.width, tela.height);
+  return tela;
+}
+
+// marca d'água: uma única logo do VTG, em diagonal, ocupando quase a folha toda; bem clara para não atrapalhar a leitura
+function marcaDagua(c, img) {
+  c.save(); c.globalAlpha = 0.06; c.translate(L / 2, A / 2); c.rotate(-Math.atan2(A, L));
+  const w = 1520;
+  if (img) { const h = w * img.naturalHeight / img.naturalWidth; c.drawImage(img, -w / 2, -h / 2, w, h); }
+  else { c.fillStyle = TINTA; c.textAlign = "center"; c.textBaseline = "middle"; c.font = "800 520px -apple-system, \"Segoe UI\", Roboto, Helvetica, Arial, sans-serif"; c.fillText("VTG", 0, 0, w); }
+  c.restore();
+}
 
 export function desenharRecibo(d, canvas) {
   canvas.width = L; canvas.height = A;
@@ -115,19 +134,17 @@ export function desenharRecibo(d, canvas) {
   const azul = c.createLinearGradient(M, 0, L - M, 0);
   azul.addColorStop(0, "#008ffd"); azul.addColorStop(1, "#00b9ff");
 
-  // faixa do topo: a logo (ou as iniciais) de quem emite; o VTG fica no rodapé
-  caixa(M, 56, L - 2 * M, 134, GRAFITE, 16);
+  // topo: a logo (ou as iniciais) de quem emite; o VTG fica no rodapé
   const marca = logos.emissor;
   if (marca) {
-    const k = Math.min(320 / marca.naturalWidth, 92 / marca.naturalHeight), w = marca.naturalWidth * k, h = marca.naturalHeight * k;
-    if (!fundoEscuro(marca)) caixa(M + 20, 123 - h / 2 - 8, w + 32, h + 16, "#fff", 10);
-    c.drawImage(marca, M + 36, 123 - h / 2, w, h);
+    const k = Math.min(320 / marca.naturalWidth, 104 / marca.naturalHeight), w = marca.naturalWidth * k, h = marca.naturalHeight * k;
+    c.drawImage(fundoEscuro(marca) ? emChumbo(marca) : marca, M, 123 - h / 2, w, h);
   } else {
-    caixa(M + 22, 76, 94, 94, "#008ffd", 18);
-    fonte(40, 800); texto(iniciais(e.nome || r.nome), M + 69, 137, "#fff", "center");
+    caixa(M, 76, 94, 94, "#008ffd", 18);
+    fonte(40, 800); texto(iniciais(e.nome || r.nome), M + 47, 137, "#fff", "center");
   }
-  fonte(32, 800); texto("RECIBO DE PAGAMENTO", L - M - 34, 116, "#fff", "right");
-  fonte(21); texto(`Nº ${d.numero}  ·  Emitido em ${d.emissao}`, L - M - 34, 156, PRATA, "right");
+  fonte(32, 800); texto("RECIBO DE PAGAMENTO", L - M, 116, TINTA, "right");
+  fonte(21); texto(`Nº ${d.numero}  ·  Emitido em ${d.emissao}`, L - M, 156, SUAVE, "right");
   caixa(M, 196, L - 2 * M, 6, azul, 3);
 
   // emitente e valor
@@ -144,7 +161,7 @@ export function desenharRecibo(d, canvas) {
   for (const linha of c.measureText(junto).width <= 650 ? [junto] : quem) y = bloco(linha, M, y, 650, 30, SUAVE, 1);
 
   fonte(27);
-  y = bloco(`Recebi de ${d.vendedor || "—"} a quantia de ${reais(d.total)} (${extenso(d.total)}), referente a serviços de despachante, conforme abaixo:`, M, Math.max(y, 384) + 44, L - 2 * M, 42);
+  y = bloco(`Recebi de ${d.vendedor || "—"}${d.vendedorCpf ? ", CPF " + d.vendedorCpf + "," : ""} a quantia de ${reais(d.total)} (${extenso(d.total)}), referente a serviços de despachante, conforme abaixo:`, M, Math.max(y, 384) + 44, L - 2 * M, 42);
 
   // itens
   const col = { data: M + 16, veiculo: M + 166, servico: M + 436, forma: M + 756, valor: L - M - 16 };
@@ -173,19 +190,31 @@ export function desenharRecibo(d, canvas) {
   fonte(30, 800); texto(reais(d.total), col.valor, y + 14, TINTA, "right");
   texto("Total", col.valor - c.measureText(reais(d.total)).width - 36, y + 14, TINTA, "right");
 
-  // quitação e assinatura: a linha fica fixa embaixo, com um vão livre acima para o carimbo da assinatura gov.br
-  const base = Math.max(y + 62, 1280), linha = Math.max(1576, base + 252);
+  // quitação e assinatura: a linha fica embaixo, à esquerda, com um vão livre acima para o carimbo da assinatura gov.br
+  const base = Math.max(y + 62, 1280), linha = Math.max(1534, base + 252), meio = M + 310;
   fonte(25); texto("Pelo que firmo o presente, dando quitação dos valores acima.", M, base);
   texto([[e.cidade, e.uf].filter(Boolean).join("/"), d.hoje].filter(Boolean).join(", ") + ".", M, base + 40);
-  c.strokeStyle = TINTA; c.lineWidth = 2; c.beginPath(); c.moveTo(L / 2 - 300, linha); c.lineTo(L / 2 + 300, linha); c.stroke();
-  fonte(25, 700); texto(r.nome || e.nome || "Despachante", L / 2, linha + 32, TINTA, "center");
-  fonte(21); texto([r.cpf ? "CPF " + r.cpf : "", e.nome].filter(Boolean).join("  ·  "), L / 2, linha + 60, SUAVE, "center");
+  c.strokeStyle = TINTA; c.lineWidth = 2; c.beginPath(); c.moveTo(M, linha); c.lineTo(M + 620, linha); c.stroke();
+  fonte(25, 700); texto(r.nome || e.nome || "Despachante", meio, linha + 32, TINTA, "center");
+  fonte(21); texto([r.cpf ? "CPF " + r.cpf : "", e.nome].filter(Boolean).join("  ·  "), meio, linha + 60, SUAVE, "center");
   d.vao = linha - (base + 52);   // altura livre para assinar
 
-  // rodapé com a logo do VTG
-  caixa(M, A - 96, L - 2 * M, 66, GRAFITE, 12);
-  if (!logo(logos.vtg, M + 26, A - 96 + 15, 36)) { fonte(28, 800); texto("VTG", M + 26, A - 53, "#fff"); }
-  fonte(19); texto("Gerado pelo portal VTG  ·  vtgmotors.com.br  ·  Este recibo não substitui nota fiscal.", L - M - 26, A - 56, PRATA, "right");
+  // rodapé claro com a logo do VTG
+  risco(A - 92, BORDA, 2);
+  if (!logo(logos.vtg, M, A - 74, 34)) { fonte(28, 800); texto("VTG", M, A - 46); }
+  fonte(19); texto("Gerado pelo portal VTG  ·  vtgmotors.com.br  ·  Este recibo não substitui nota fiscal.", L - M, A - 49, SUAVE, "right");
+
+  marcaDagua(c, logos.vtg);
+
+  // conferência: o QR Code vai por cima da marca d'água, em fundo branco, para o celular ler sem falha
+  if (d.conferencia) {
+    const m = qr(d.conferencia.endereco), lado = 6, tam = m.length * lado, x0 = L - M - tam - 30, y0 = linha + 2 - tam;
+    c.fillStyle = "#fff"; c.fillRect(x0 - 24, y0 - 24, tam + 48, tam + 48);
+    c.fillStyle = "#000";
+    m.forEach((l, i) => l.forEach((escuro, j) => { if (escuro) c.fillRect(x0 + j * lado, y0 + i * lado, lado, lado); }));
+    fonte(19, 700); texto("Confira este recibo e o valor", x0 + tam / 2, linha + 46, TINTA, "center");
+    fonte(18); texto(d.conferencia.codigo, x0 + tam / 2, linha + 72, SUAVE, "center");
+  }
   return canvas;
 }
 

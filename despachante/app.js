@@ -1,6 +1,6 @@
 // VTG · portal web. Todas as permissões são verificadas no banco (RLS + funções); a tela só reflete o resultado.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
-import { numeroRecibo, desenharRecibo, pdfDeJpeg, carregarLogos, iniciais, fundoEscuro, MAX_ITENS } from "./recibo.js?v=27";
+import { numeroRecibo, desenharRecibo, pdfDeJpeg, carregarLogos, iniciais, fundoEscuro, MAX_ITENS } from "./recibo.js?v=28";
 
 // Endereço e chave pública do projeto (não são segredos)
 const BASE = "https://qcvjxcxqnqolsmgrbias.supabase.co";
@@ -128,6 +128,21 @@ async function pubLaudo(id) {
   let h = `<div class="cartao" style="margin-bottom:14px"><span class="badge-st ${cls}">${titulo}</span><h1 style="margin-top:12px">Laudo cautelar veicular</h1><p class="muted">${texto}</p></div>`;
   if (j.id) h += `<div class="cartao"><h2>Dados da emissão</h2>${kv([["ID do documento", j.id], ["Placa", j.placa], ["Veículo", j.veiculo], ["Emitido em", dt(j.emitidoEm)], ["Responsável pela emissão", j.emissor], ["Versão", j.versao], ["Substituído por", j.substituidoPor], ["Verificado em", dt(j.verificadoEm)]])}</div>`;
   pubShell("Verificação de laudo", h, "A validação comprova que o documento foi emitido pelo VTG e confere com o registro de emissão. Ela não atesta a ausência de defeitos ou restrições do veículo. Por privacidade, a placa é exibida parcialmente.");
+}
+const ESTADOS_RECIBO = {
+  autentico: ["b-ok", "Confere", "Este recibo está registrado no VTG. Compare o número, o valor e os nomes abaixo com o documento que você recebeu."],
+  cancelado: ["b-bad", "Cancelado", "O emitente desfez um pagamento deste recibo. Peça um recibo atualizado."],
+  sem_processo: ["b-warn", "Sem processo", "O recibo foi registrado, mas o processo de origem não está mais disponível para conferir o pagamento."],
+  nao_localizado: ["b-gray", "Não localizado", "Nenhum recibo com este código foi encontrado. Confira o código ou desconfie do documento."],
+  indisponivel: ["b-gray", "Indisponível", "O sistema de conferência está temporariamente inacessível. Tente de novo em instantes."],
+};
+async function pubRecibo(codigo) {
+  pubShell("Conferência de recibo", '<div class="cartao muted">Verificando…</div>');
+  const j = await api("recibo=" + encodeURIComponent(codigo));
+  const [cls, titulo, texto] = ESTADOS_RECIBO[j.estado] || ESTADOS_RECIBO.indisponivel;
+  let h = `<div class="cartao" style="margin-bottom:14px"><span class="badge-st ${cls}">${titulo}</span><h1 style="margin-top:12px">Recibo de pagamento</h1><p class="muted">${texto}</p>${j.numero ? `<div style="font-size:34px;font-weight:800;margin-top:8px">${reais(j.total)}</div>` : ""}</div>`;
+  if (j.numero) h += `<div class="cartao"><h2>Dados do recibo</h2>${kv([["Número", j.numero], ["Valor", reais(j.total)], ["Emitido em", dt(j.emitidoEm)], ["Recebido por", [j.emitente, j.responsavel].filter(Boolean).join(" · ")], ["Pago por", j.pagador], ["CPF de quem pagou", j.pagadorCpf]])}</div>`;
+  pubShell("Conferência de recibo", h, "A conferência mostra o que foi registrado na emissão. O CPF aparece em parte, por privacidade. Este recibo não substitui nota fiscal.");
 }
 const MSG_ENVIO = { expirado: "Este link expirou. Peça um novo link ao vendedor.", revogado: "Este link foi cancelado pelo vendedor.", nao_localizado: "Link não encontrado. Confira o endereço recebido.", indisponivel: "Sistema temporariamente indisponível. Tente novamente." };
 const vPairs = (f) => { const v = f.veiculo || {}; return [["Placa", v.placa], ["Marca / modelo", [v.marca, v.modelo].filter(Boolean).join(" ")], ["Versão", v.versao], ["Ano", v.ano], ["Cor", v.cor], ["Combustível", v.combustivel], ["Câmbio", v.cambio], ["Quilometragem", v.km ? Number(v.km).toLocaleString("pt-BR") + " km" : ""], ["Chassi", v.chassi], ["Renavam", v.renavam], ["Motor", v.motor], ["Município / UF", v.municipio]]; };
@@ -415,20 +430,26 @@ async function baixarLogo() {
   try { const r = await fetch(data.signedUrl); return r.ok ? await r.blob() : null; } catch { return null; }
 }
 // itens: pagamentos (com o processo em .p) que entram no mesmo recibo
-async function emitirRecibo(itens) {
+const CONFERIR = "https://www.vtgmotors.com.br/despachante/?r=";   // vai no QR Code do recibo
+async function emitirRecibo(itens, cpfDigitado = null) {
   if (!itens.length) return;
   if (new Set(itens.map((x) => x.p.usuario_id)).size > 1) return modal('<h2>Um recibo por vendedor</h2><p class="muted">Marque apenas pagamentos do mesmo vendedor.</p>');
   if (itens.length > MAX_ITENS) return modal(`<h2>Muitos pagamentos</h2><p class="muted">Cabem até ${MAX_ITENS} pagamentos em cada recibo.</p>`);
   itens = [...itens].sort((a, b) => new Date(a.pago_em) - new Date(b.pago_em));
   const numero = numeroRecibo(itens.map((x) => x.id)), nomeDoc = "Recibo " + numero;
-  const { data: cpf, error: semCpf } = await sb.rpc("despachante_meu_cpf");
+  const [{ data: cpf, error: semCpf }, { data: reg, error: semRegistro }] = await Promise.all([
+    sb.rpc("despachante_meu_cpf"),
+    sb.rpc("registrar_recibo", { p_pagamentos: itens.map((x) => x.id), p_numero: numero, p_cpf_pagador: cpfDigitado }),
+  ]);
   if (semCpf || !cpf) return modal('<h2>Recibo</h2><p class="muted">Não foi possível buscar o seu CPF agora. Tente de novo em instantes.</p>');
-  const cpfRecibo = String(cpf).replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+  if (semRegistro || !reg) return modal('<h2>Recibo</h2><p class="muted">Não foi possível registrar o recibo agora. Tente de novo em instantes.</p>');
+  const emitido = new Date(reg.emitidoEm), naBahia = (o) => emitido.toLocaleDateString("pt-BR", { timeZone: "America/Bahia", ...o });
   const minha = await baixarLogo(), logos = await carregarLogos(minha);
   const folha = desenharRecibo({
-    logos, emissao: new Date().toLocaleDateString("pt-BR", { timeZone: "America/Bahia" }),
-    numero, emissor: escritorio || {}, responsavel: { nome: identidade?.nome, cpf: cpfRecibo }, vendedor: vendedorNome(itens[0].p), total: somaDe(itens),
-    hoje: new Date().toLocaleDateString("pt-BR", { timeZone: "America/Bahia", day: "numeric", month: "long", year: "numeric" }),
+    logos, emissao: naBahia(), hoje: naBahia({ day: "numeric", month: "long", year: "numeric" }),
+    numero, emissor: escritorio || {}, responsavel: { nome: identidade?.nome, cpf: cpfFmt(cpf) },
+    vendedor: reg.pagador, vendedorCpf: reg.pagadorCpf ? cpfFmt(reg.pagadorCpf) : "", total: Number(reg.total),
+    conferencia: { endereco: CONFERIR + reg.codigo, codigo: reg.codigo.match(/.{4}/g).join("-") },
     itens: itens.map((x) => ({ data: dia(x.pago_em), placa: x.p.ficha?.veiculo?.placa || "", veiculo: titPacote(x.p), descricao: x.descricao || "Serviço de despachante", forma: x.forma, valor: x.valor })),
   }, document.createElement("canvas"));
   const jpeg = Uint8Array.from(atob(folha.toDataURL("image/jpeg", 0.92).split(",")[1]), (c) => c.charCodeAt(0));
@@ -438,8 +459,18 @@ async function emitirRecibo(itens) {
   const faltam = () => destinos.filter((p) => !(p.docs_despachante || []).some((x) => x.nome === nomeDoc));
   const d = modal(`<h2>${esc(nomeDoc)}</h2><img class="recibo-previa" src="${folha.toDataURL("image/jpeg", 0.8)}" alt="Prévia do recibo">
     <div class="acoes-recibo"><a class="btn sec" href="${url}" target="_blank" rel="noopener">Abrir / imprimir</a><a class="btn sec" href="${url}" download="${esc(nomeDoc)}.pdf">Baixar PDF</a><button id="env">Enviar ao vendedor</button></div>
+    ${reg.cpfDoApp ? "" : `<form id="fcpf" autocomplete="off" style="margin-top:12px"><label>CPF de quem pagou (o usuário ainda não informou no app)</label><div style="display:flex;gap:8px"><input name="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="${esc(reg.pagadorCpf ? cpfFmt(reg.pagadorCpf) : "")}" style="flex:1"><button type="submit" class="sec">Incluir</button></div></form>`}
     <p class="muted small">Ao enviar, o PDF entra nos documentos do processo, que o vendedor baixa pelo app do VTG. Para assinar pelo gov.br, baixe o PDF, assine e anexe o arquivo assinado no processo.</p>${minha ? "" : '<p class="muted small">Sem logo salva, o recibo sai com as iniciais. Envie a sua em Perfil e configurações.</p>'}<div id="avr"></div>`);
   d.style.maxWidth = "640px";
+  const fcpf = $("#fcpf", d);
+  if (fcpf) {
+    fcpf.cpf.oninput = () => { fcpf.cpf.value = cpfFmt(fcpf.cpf.value); };
+    fcpf.onsubmit = (ev) => {
+      ev.preventDefault();
+      if (!cpfOk(fcpf.cpf.value)) return msg($("#avr", d), ERROS_IDENT.cpf_invalido);
+      d.close(); d.remove(); emitirRecibo(itens, cpfDigitos(fcpf.cpf.value));
+    };
+  }
   d.addEventListener("close", () => setTimeout(() => URL.revokeObjectURL(url), 60000));
   const botao = $("#env", d), jaFoi = () => { botao.textContent = "Enviado ao vendedor"; botao.disabled = true; };
   if (!faltam().length) jaFoi();
@@ -1296,6 +1327,7 @@ async function rotear() {
   const q = new URLSearchParams(location.search);
   if (q.get("l")) return pubLaudo(q.get("l").trim().toUpperCase());
   if (q.get("d")) return pubFicha(q.get("d").trim());
+  if (q.get("r")) return pubRecibo(q.get("r").trim());
   const h = (location.hash || "#/").replace(/^#\/?/, "").split("?")[0].split("/");
   await carregarPerfil();
   // Acesso aberto (sessão anônima, sem e-mail/senha): DESLIGADO. O servidor também recusa despachante anônimo
