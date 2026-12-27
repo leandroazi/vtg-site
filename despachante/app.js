@@ -1443,7 +1443,9 @@ function avisoLink(titulo, texto) {
 async function iniciar() {
   if (DADOS_LINK) {
     const temporaria = clienteTemporario();
-    const { error } = await temporaria.auth.setSession(DADOS_LINK);
+    // link cortado ou adulterado faz a biblioteca lançar em vez de devolver o erro
+    const { error } = await temporaria.auth.setSession(DADOS_LINK).catch((e) => ({ error: e }));
+    if (error?.name === "AuthRetryableFetchError") return avisoLink("Sem conexão", "Não falamos com o servidor. Confira a internet e abra o link do e-mail de novo.");
     if (error) return avisoLink("Link inválido", "Este link venceu ou já foi usado. Peça um novo em “Esqueci minha senha”.");
     return novaSenha(temporaria);
   }
