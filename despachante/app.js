@@ -5,6 +5,14 @@ import { numeroRecibo, desenharRecibo, pdfDeJpeg, carregarLogos, iniciais, fundo
 // Endereço e chave pública do projeto (não são segredos)
 const BASE = "https://qcvjxcxqnqolsmgrbias.supabase.co";
 const KEY = "sb_publishable_dUZj4gs7kospzW1nrtmAIQ_Y-Y3tflh";
+// Link de senha nova pedido sem PKCE (funciona em qualquer navegador): os dados vêm depois do "#". Saem da barra de
+// endereço antes de a biblioteca do portal olhar para ela.
+const DADOS_LINK = (() => {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("type") !== "recovery" || !h.get("access_token") || !h.get("refresh_token")) return null;
+  history.replaceState(null, "", location.pathname);
+  return { access_token: h.get("access_token"), refresh_token: h.get("refresh_token") };
+})();
 const sb = createClient(BASE, KEY, { auth: { flowType: "pkce", persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 
 // Retorno de link de e-mail. Com "?code=" a biblioteca só avisa "entrou"; quando o pedido foi de senha nova ela guarda
@@ -94,9 +102,10 @@ function erroAuth(e, padrao) {
 }
 // trava o "Esqueci minha senha" pelo mesmo minuto que o servidor exige entre dois pedidos
 function travar(btn, seg = 60) {
+  const rotulo = btn.textContent;
   btn.disabled = true;
   const t = setInterval(() => {
-    if (!btn.isConnected || --seg <= 0) { clearInterval(t); btn.disabled = false; btn.textContent = "Esqueci minha senha"; return; }
+    if (!btn.isConnected || --seg <= 0) { clearInterval(t); btn.disabled = false; btn.textContent = rotulo; return; }
     btn.textContent = `Pedir de novo em ${seg} s`;
   }, 1000);
 }
@@ -172,6 +181,30 @@ const ligarCopiar = (f) => ($("#cp").onclick = async (e) => { try { await naviga
 
 // ====================== entrada e login (só despachante) ======================
 // Este portal é só do despachante. O acesso do vendedor fica em outra pasta do site (/vendedor), com sessão própria.
+// Sessão à parte, sem PKCE e sem ficar guardada: o link do e-mail costuma abrir em outro navegador (ou fora do app VTG),
+// e a sessão dele não se mistura com a de quem já está no portal.
+let temporario = null;
+const clienteTemporario = () => (temporario ||= createClient(BASE, KEY, { auth: { flowType: "implicit", persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "vtg-recuperar" } }));
+const pedirSenhaNova = (email) => clienteTemporario().auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+
+// "?recuperar": pedido de senha nova aberto pelo painel do administrador (a conta é a mesma).
+function telaRecuperar() {
+  root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG"><div class="caixa"><h1>Recuperar senha</h1>
+    <p class="muted small">Enviamos um link para o e-mail da conta. Se ela usa autenticador, tenha o código em mãos.</p>
+    <form id="f"><label>E-mail</label><input name="email" type="email" required autocomplete="email">
+      <div style="margin-top:16px;display:grid;gap:8px"><button type="submit" id="ok">Enviar link</button></div>
+      <div id="aviso"></div></form></div></div>`;
+  $("#f").onsubmit = async (e) => {
+    e.preventDefault();
+    const aviso = $("#aviso"), b = $("#ok");
+    b.disabled = true; msg(aviso, "");
+    const { error } = await pedirSenhaNova(e.target.email.value.trim());
+    if (error) { msg(aviso, erroAuth(error, "Não foi possível enviar agora. Tente de novo mais tarde.")); if (error.code === "over_email_send_rate_limit") travar(b); else b.disabled = false; return; }
+    msg(aviso, "Se houver conta com este e-mail, o link chega em instantes. Confira também o spam.", "ok");
+    travar(b);
+  };
+}
+
 function telaLogin(modo = "entrar") {
   const cad = modo === "cadastrar";
   root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG">
@@ -194,9 +227,9 @@ function telaLogin(modo = "entrar") {
   if ($("#esq")) $("#esq").onclick = async () => {
     const email = $("#f").email.value.trim(); if (!email) return msg(aviso, "Digite seu e-mail acima e toque de novo.");
     const b = $("#esq"); b.disabled = true; msg(aviso, "");
-    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    const { error } = await pedirSenhaNova(email);
     if (error) { msg(aviso, erroAuth(error, "Não foi possível enviar agora. Tente de novo mais tarde.")); if (error.code === "over_email_send_rate_limit") travar(b); else b.disabled = false; return; }
-    msg(aviso, "Se houver conta com este e-mail, enviamos um link para criar uma nova senha. Abra o link neste mesmo navegador e confira também o spam.", "ok");
+    msg(aviso, "Se houver conta com este e-mail, enviamos um link para criar uma nova senha. Confira também o spam.", "ok");
     travar(b);
   };
   $("#f").onsubmit = async (ev) => {
@@ -1363,10 +1396,44 @@ async function abrirLinkDeSenha(codigo) {
   if (error) return avisoLink("Link inválido", "Este link já foi usado ou venceu. Peça um novo em “Esqueci minha senha”.");
   novaSenha();
 }
-sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") novaSenha(); });
-function novaSenha() {
-  root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG"><div class="caixa"><h1>Nova senha</h1><form id="f"><label>Nova senha</label><input name="s" type="password" minlength="8" required autocomplete="new-password"><div style="margin-top:14px"><button type="submit">Salvar senha</button></div><div id="aviso"></div></form></div></div>`;
-  $("#f").onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: e.target.s.value }); if (error) return msg($("#aviso"), erroAuth(error, "Não foi possível alterar a senha.")); history.replaceState(null, "", location.pathname + "#/"); rotear(); };
+sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") setTimeout(novaSenha, 0); }); // fora da trava da biblioteca
+async function conferirCodigo(cliente, codigo) {
+  const { data } = await cliente.auth.mfa.listFactors();
+  for (const fator of data?.totp || []) {
+    const { error } = await cliente.auth.mfa.challengeAndVerify({ factorId: fator.id, code: codigo });
+    if (!error) return true;
+  }
+  return false;
+}
+// `cliente` é a sessão do link: a do próprio portal ou a temporária. Conta com autenticador precisa do código para
+// trocar a senha (o servidor recusa sem ele).
+async function novaSenha(cliente = sb) {
+  const [{ data: sessao }, { data: nivel }] = await Promise.all([cliente.auth.getSession(), cliente.auth.mfa.getAuthenticatorAssuranceLevel()]);
+  const comCodigo = nivel?.nextLevel === "aal2" && nivel?.currentLevel !== "aal2";
+  const conta = sessao?.session?.user?.email || "";
+  root.innerHTML = `<div class="centro"><img class="logo" src="${logoSrc()}" alt="VTG"><div class="caixa"><h1>Nova senha</h1>${conta ? `<p class="muted small">Conta: ${esc(conta)}</p>` : ""}<form id="f">
+    <label>Nova senha</label><input name="s" type="password" minlength="8" required autocomplete="new-password" placeholder="Mínimo de 8 caracteres">
+    ${comCodigo ? '<label>Código de 6 dígitos do autenticador</label><input name="c" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>' : ""}
+    <div style="margin-top:14px"><button type="submit">Salvar senha</button></div><div id="aviso"></div></form></div></div>`;
+  let conferido = !comCodigo;
+  $("#f").onsubmit = async (e) => {
+    e.preventDefault();
+    const aviso = $("#aviso"), botao = $("#f button");
+    const falha = (texto) => { msg(aviso, texto); botao.disabled = false; };
+    botao.disabled = true; msg(aviso, "");
+    if (!conferido) {
+      conferido = await conferirCodigo(cliente, e.target.c.value.trim());
+      if (!conferido) return falha("Código incorreto ou vencido. Aguarde o próximo e tente de novo.");
+      e.target.c.disabled = true;
+    }
+    const { error } = await cliente.auth.updateUser({ password: e.target.s.value });
+    if (error) return falha(erroAuth(error, "Não foi possível alterar a senha."));
+    if (cliente !== sb) {
+      await cliente.auth.signOut({ scope: "local" });
+      return avisoLink("Senha alterada", "Use a nova senha no painel e no portal.");
+    }
+    history.replaceState(null, "", location.pathname + "#/"); rotear();
+  };
 }
 // ---------- arranque: trata primeiro o que veio de um link de e-mail ----------
 function avisoLink(titulo, texto) {
@@ -1374,6 +1441,12 @@ function avisoLink(titulo, texto) {
   $("#ir").onclick = () => { history.replaceState(null, "", location.pathname + "#/"); rotear(); };
 }
 async function iniciar() {
+  if (DADOS_LINK) {
+    const temporaria = clienteTemporario();
+    const { error } = await temporaria.auth.setSession(DADOS_LINK);
+    if (error) return avisoLink("Link inválido", "Este link venceu ou já foi usado. Peça um novo em “Esqueci minha senha”.");
+    return novaSenha(temporaria);
+  }
   if (URL_INICIAL.get("token_hash") && URL_INICIAL.get("type") === "recovery") return abrirLinkDeSenha(URL_INICIAL.get("token_hash"));
   if (ERRO_LINK) {
     history.replaceState(null, "", location.pathname);
@@ -1387,6 +1460,7 @@ async function iniciar() {
     if (falhou) return avisoLink("Não foi possível usar este link aqui", "Se você estava confirmando o e-mail, o cadastro já deve estar confirmado: é só entrar. Se estava trocando a senha, peça um novo link em “Esqueci minha senha” e abra-o neste mesmo navegador.");
     if (PEDIU_SENHA_NOVA && data.session) return novaSenha();
   }
+  if (URL_INICIAL.has("recuperar")) return telaRecuperar();
   return rotear();
 }
 iniciar();
