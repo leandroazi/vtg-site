@@ -716,7 +716,7 @@ async function paginaDocumentos(P) {
     <input id="bd" type="search" placeholder="Buscar por placa, veículo, vendedor, comprador ou documento" value="${esc(buscaDoc)}" style="margin-bottom:14px" aria-label="Buscar documento">
     ${cartao("O que está faltando", [
       ...faltas.map((x) => falta(x.p, "falta " + esc(x.faltam.join(", ")), abertas(x.p).some((y) => y.texto.startsWith(PEDIDO)) ? '<span class="muted small">pedido já enviado</span>' : `<button class="sec sm" data-pedir="${esc(x.p.token)}">Pedir ao vendedor</button>`)),
-      ...semCrlv.map((p) => falta(p, "concluída sem CRL-V anexado", `<button class="sec sm" data-crlv="${esc(p.token)}">Emitir CRL-V</button>`)),
+      ...semCrlv.map((p) => falta(p, "concluída sem CRL-V anexado", `<button class="sec sm" data-crlv="${esc(p.token)}">Anexar CRL-V</button>`)),
     ], "Nada faltando.")}
     ${cartao("Recebidos dos vendedores", recebidos.sort((a, b) => new Date(b.em) - new Date(a.em)).map((x) => linha(x, "g")), "Nenhum documento recebido ainda.")}
     ${cartao("Anexados por você", anexados.sort((a, b) => new Date(b.em) - new Date(a.em)).map((x) => linha(x, "g")), "Nenhum documento anexado ainda.")}` });
@@ -922,7 +922,7 @@ function cartaoPacote(p) {
     <div class="info"><b>${esc(titPacote(p))}</b><div>${esc(v.placa || "")}</div><div class="muted">Vendedor: ${esc(vendedorNome(p))}</div><div class="muted">Comprador: ${esc(c.nome || "—")}</div>
     <div class="selos"><span class="badge-st ${stCor(p.status)}" style="font-size:12px;padding:3px 10px">${stRot(p.status)}</span>${temRespostaNova(p) ? seloNova : ""}${pacoteNovo(p, vistos()) ? seloNova.replace("resposta nova", "pacote novo") : ""}</div>
     <div style="margin-top:4px" class="${emAberto(p) && !prazoDe(p) ? "dica-falta" : "muted"}">Prazo: ${prazoDe(p) ? diaPrazo(p) : emAberto(p) ? "preencha para avançar" : "não definido"} ${seloPrazo(p)}</div><div class="muted">Valor: ${p.valor_status ? `${reais(totalDe(p) || p.valor)}${lancamentos(p).length > 1 ? ` em ${lancamentos(p).length} lançamentos` : ""} · ${SIT_VALOR[p.valor_status][1].toLowerCase()}` : "não informado"}</div></div></div>
-    <div class="acoes"><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Abrir pacote</a>${emAberto(p) ? `<a class="btn sec sm" href="#/despachante/pacote/${p.token}">Pendências${pend ? " (" + pend + ")" : ""}</a>` : `<button class="sec sm" data-crlv="${p.token}">Emitir CRL-V</button>`}</div></div>`;
+    <div class="acoes"><a class="btn sec sm" href="#/despachante/pacote/${p.token}">Abrir pacote</a>${emAberto(p) ? `<a class="btn sec sm" href="#/despachante/pacote/${p.token}">Pendências${pend ? " (" + pend + ")" : ""}</a>` : `<button class="sec sm" data-crlv="${p.token}">Anexar CRL-V</button>`}</div></div>`;
 }
 
 // ---------- identificação do responsável (nome completo + CPF + aceite do termo), obrigatória no 1º acesso ----------
@@ -1081,20 +1081,13 @@ async function anexarDocumento(token, nome, arq, aviso) {
   if (error) { await sb.storage.from("perfil").remove([caminho]); return msg(aviso, "Não foi possível registrar o documento."); }
   return true;
 }
-// CRL-V: o VTG não emite o documento. Abre o site oficial e recebe o arquivo, que o vendedor baixa pelo app.
-const CRLV_GOV = "https://www.gov.br/pt-br/servicos/emitir-o-certificado-de-registro-e-licenciamento-de-veiculo-digital-crlv-e";
-function emitirCrlv(p) {
-  const v = p.ficha?.veiculo || {}, uf = /\b([A-Z]{2})\s*$/.exec(v.municipio || "")?.[1] || escritorio?.uf || "";
-  const dado = (rot, val) => val ? `<div class="item"><span class="muted" style="width:90px">${rot}</span><b style="flex:1">${esc(val)}</b><button class="sec sm" data-copiar="${esc(val)}">Copiar</button></div>` : "";
+// CRL-V: o VTG não emite o documento; só recebe o arquivo, que o vendedor baixa pelo app.
+function anexarCrlv(p) {
   const ja = (p.docs_despachante || []).filter((x) => x.nome === "CRLV").at(-1);
-  const d = modal(`<h2>Emitir CRL-V</h2><p class="muted">${esc(titPacote(p))}. O documento é emitido no site oficial. Depois, anexe o arquivo aqui: o vendedor baixa pelo app do VTG.</p>
-    ${dado("Placa", v.placa)}${dado("Renavam", v.renavam)}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${uf === "BA" ? '<a class="btn" href="https://www.ba.gov.br/detran/" target="_blank" rel="noopener">Abrir o Detran-BA</a>' : ""}<a class="btn ${uf === "BA" ? "sec" : ""}" href="${CRLV_GOV}" target="_blank" rel="noopener">Serviço no gov.br</a></div>
-    <p class="muted small">O serviço do gov.br pede o login do proprietário.</p>
+  const d = modal(`<h2>Anexar CRL-V</h2><p class="muted">${esc(titPacote(p))}. O vendedor baixa o arquivo pelo app do VTG.</p>
     ${ja ? `<p class="small" style="color:var(--ok)">CRL-V já anexado em ${dt(ja.em)}.</p>` : ""}
     <label for="cf">Arquivo do CRL-V (PDF, JPG ou PNG, até 10 MB)</label><input id="cf" type="file" accept="application/pdf,image/jpeg,image/png">
     <button id="ca" style="width:100%;margin-top:10px">Anexar CRL-V</button><div id="cav"></div>`);
-  d.querySelectorAll("[data-copiar]").forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copiar); b.textContent = "Copiado!"; } catch { b.textContent = "Não copiou"; } }));
   $("#ca", d).onclick = async (e) => {
     const botao = e.currentTarget; botao.disabled = true;
     if (await anexarDocumento(p.token, "CRLV", $("#cf", d).files[0], $("#cav", d))) { d.close(); d.remove(); rotear(); } else botao.disabled = false;
@@ -1102,7 +1095,7 @@ function emitirCrlv(p) {
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest?.("[data-crlv]"), p = b && pacotes.find((x) => x.token === b.dataset.crlv);
-  if (p) emitirCrlv(p);
+  if (p) anexarCrlv(p);
 });
 // Uma tela só para o andamento: o que já foi feito e o próximo passo. A vistoria pode ser pulada quando não é exigida.
 const PASSOS = {
@@ -1160,7 +1153,7 @@ async function paginaPacote(token, P) {
       ${concluido ? "" : `<div class="campo-prazo acoes${prazoDe(p) ? "" : " falta"}"><div><label for="prazo">Prazo${prazoDe(p) ? "" : " · preencha para avançar"}</label><div style="display:flex;gap:8px"><input id="prazo" type="date" value="${prazoDe(p)}"><button class="sec" id="spz">Salvar prazo</button></div></div>
         <div style="flex:1;min-width:220px"><label for="nota">Observação (opcional, vai junto com a próxima etapa)</label><input id="nota" maxlength="200" placeholder="Ex.: documentos conferidos"></div></div>`}
       ${listaPassos(p)}
-      ${concluido ? `<button data-crlv="${p.token}" class="noprint">Emitir CRL-V</button>` : '<p class="dica-falta" id="falta" role="status"></p>'}<div id="aviso"></div></div>
+      ${concluido ? `<button data-crlv="${p.token}" class="noprint">Anexar CRL-V</button>` : '<p class="dica-falta" id="falta" role="status"></p>'}<div id="aviso"></div></div>
     <div class="cartao noprint" style="margin-bottom:14px"><div class="cab"><h2>Valores do serviço</h2>${lancamentos(p).length ? `<span class="muted">Total: <b>${reais(totalDe(p))}</b></span>` : ""}</div>
       ${blocoLancamentos(p)}
       ${p.status === "concluido" ? "" : camposValor(lancamentos(p).length ? "Adicionar valor" : "Enviar para aprovação")}</div>
@@ -1175,7 +1168,7 @@ async function paginaPacote(token, P) {
         <div style="flex:1;min-width:200px"><label style="margin-top:0">Arquivo (PDF, JPG ou PNG, até 10 MB)</label><input id="df" type="file" accept="application/pdf,image/jpeg,image/png"></div>
         <button id="da">Anexar</button></div></div>
     ${resumoFicha(f)}
-    ${(f.documentos || []).length ? `<div class="cartao" style="margin-bottom:14px"><h2>Documentos do comprador</h2>${(f.documentos || []).map((d) => { const x = docs.find((y) => y.nome === d.nome); return `<div class="item"><span class="dot ${x ? "g" : "a"}"></span><span style="flex:1">${esc(d.nome)}</span>${x ? `<a class="btn sec sm" href="${esc(x.url)}" target="_blank" rel="noopener">Abrir ${esc((d.tipo || "").toUpperCase())}</a>` : '<span class="muted small">arquivo indisponível</span>'}</div>`; }).join("")}</div>` : ""}
+    ${(f.documentos || []).length ? `<div class="cartao" style="margin-bottom:14px"><h2>Documentos enviados pelo vendedor</h2>${(f.documentos || []).map((d) => { const x = docs.find((y) => y.nome === d.nome); return `<div class="item"><span class="dot ${x ? "g" : "a"}"></span><span style="flex:1">${esc(d.nome)}</span>${x ? `<a class="btn sec sm" href="${esc(x.url)}" target="_blank" rel="noopener">Abrir ${esc((d.tipo || "").toUpperCase())}</a>` : '<span class="muted small">arquivo indisponível</span>'}</div>`; }).join("")}</div>` : ""}
     ${fotos.length ? `<div class="cartao" style="margin-bottom:14px"><h2>Fotos</h2><div class="fotos">${fotos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Foto ${i + 1}" loading="lazy"></a>`).join("")}</div></div>` : ""}
     <div class="cartao"><h2>Histórico</h2>${[...(p.historico || [])].reverse().map((h) => `<div class="item"><span class="dot g"></span><b>${esc(stRot(h.status))}</b><span style="flex:1" class="muted">${esc(h.nota || "")}</span><span class="muted small">${dt(h.em)} · ${esc(h.por || "")}</span></div>`).join("") || '<p class="muted">Sem registros.</p>'}</div>` });
   const rec = async (fn, args) => { const { error } = await sb.rpc(fn, { p_token: token, ...args }); if (error) return msg($("#aviso"), /valor_nao_aprovado/.test(error.message || "") ? "O vendedor ainda não aprovou o valor do serviço." : "Não foi possível salvar agora."); rotear(); };
