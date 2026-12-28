@@ -46,7 +46,7 @@ function cortar(c, texto, largura, max) {
   while (fim && c.measureText(fim + "…").width > largura) fim = fim.slice(0, -1);
   return [...ls.slice(0, max - 1), fim + "…"];
 }
-function linhas(c, texto, largura) {
+export function linhas(c, texto, largura) {
   const saida = [];
   let atual = "";
   for (let palavra of String(texto ?? "").split(/\s+/).filter(Boolean)) {
@@ -91,10 +91,10 @@ export function fundoEscuro(img) {
 }
 
 // mesmas cores dos documentos do app (laudo em PDF)
-const TINTA = "#0b1b2b", SUAVE = "#5b6b7d", FUNDO = "#f3f6fa", BORDA = "#d5dde8";
+export const TINTA = "#0b1b2b", SUAVE = "#5b6b7d", FUNDO = "#f3f6fa", BORDA = "#d5dde8";
 
 // logo clara demais para o papel: repinta de chumbo, mantendo o recorte
-function emChumbo(img) {
+export function emChumbo(img) {
   const tela = document.createElement("canvas"); tela.width = img.naturalWidth; tela.height = img.naturalHeight;
   const g = tela.getContext("2d"); g.drawImage(img, 0, 0);
   g.globalCompositeOperation = "source-in"; g.fillStyle = TINTA; g.fillRect(0, 0, tela.width, tela.height);

@@ -1,6 +1,7 @@
 // VTG · portal web. Todas as permissões são verificadas no banco (RLS + funções); a tela só reflete o resultado.
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm";
-import { numeroRecibo, desenharRecibo, pdfDeJpeg, carregarLogos, iniciais, fundoEscuro, MAX_ITENS } from "./recibo.js?v=28";
+import { numeroRecibo, desenharRecibo, pdfDeJpeg, carregarLogos, iniciais, fundoEscuro, MAX_ITENS } from "./recibo.js?v=32";
+import { desenharRelatorio, pdfDeFolhas, TITULO as TITULO_RELATORIO } from "./relatorio.js?v=32";
 
 // Endereço e chave pública do projeto (não são segredos)
 const BASE = "https://qcvjxcxqnqolsmgrbias.supabase.co";
@@ -737,7 +738,7 @@ async function urlsAssinadas(caminhos, url = {}) {
 async function carregarPacotes() {
   try { await sb.rpc("receber_do_escritorio"); } catch {}
   const { data, error } = await sb.from("envios_despachante")
-    .select("token, ficha, fotos, criado_em, expira_em, status, recebido_em, prazo, concluido_em, historico, pendencias, docs_despachante, usuario_id, pagamentos, valores, valor, valor_descricao, valor_status, valor_em, valor_resposta_em")
+    .select("token, ficha, fotos, criado_em, expira_em, status, recebido_em, prazo, concluido_em, historico, pendencias, docs_despachante, docs_conferidos, usuario_id, pagamentos, valores, valor, valor_descricao, valor_status, valor_em, valor_resposta_em")
     .eq("despachante_id", user.id).order("recebido_em", { ascending: false });
   pacotes = error ? [] : data || [];
   const paths = pacotes.map((p) => (p.fotos || [])[0]).filter((x) => x && !fotoUrl[x]);
@@ -832,9 +833,13 @@ async function conferirVersao() {
 }
 setInterval(conferirVersao, 120000);
 document.addEventListener("visibilitychange", conferirVersao);
-const abertas = (p) => (p.pendencias || []).filter((x) => x.aberta);
+const abertas = (p) => (p.status === "concluido" ? [] : (p.pendencias || []).filter((x) => x.aberta));
 // respostas do vendedor às pendências (ficam dentro da própria pendência; "resposta_nova" até o despachante abrir o pacote)
-const temRespostaNova = (p) => (p.pendencias || []).some((x) => x.resposta_nova);
+const temRespostaNova = (p) => p.status !== "concluido" && (p.pendencias || []).some((x) => x.resposta_nova);
+// documentos que o vendedor mandou no pacote: o despachante abre e marca cada um como conferido
+const docsVendedor = (p) => p.ficha?.documentos || [];
+const conferidoEm = (p, d) => p.docs_conferidos?.[d.arquivo]?.em || "";
+const faltamConferir = (p) => docsVendedor(p).filter((d) => !conferidoEm(p, d)).length;
 const seloNova = '<span class="pill" style="background:var(--ok);border-color:transparent;color:#fff;white-space:nowrap">resposta nova</span>';
 const titPacote = (p) => [p.ficha?.veiculo?.marca, p.ficha?.veiculo?.modelo].filter(Boolean).join(" ") || "Veículo";
 const mesmoDia = (iso) => iso && new Date(iso).toDateString() === new Date().toDateString();
@@ -1100,18 +1105,23 @@ document.addEventListener("click", (e) => {
 // Uma tela só para o andamento: o que já foi feito e o próximo passo. A vistoria pode ser pulada quando não é exigida.
 const PASSOS = {
   recebido: ["Documentos recebidos"],
-  conferido: ["Documentos conferidos", "Marcar como conferido", ["recebido"]],
+  conferido: ["Documentos conferidos", "Confirmar conferência", ["recebido"]],
   vistoria: ["Vistoria (quando exigida)", "Vistoria feita", ["conferido"]],
   protocolado: ["Protocolo no Detran", "Protocolado", ["conferido", "vistoria"]],
   concluido: ["Transferência concluída", "Concluir", ["protocolado"]],
 };
-function listaPassos(p) {
+function etapasDe(p) {
   const idx = STATUS.findIndex((s) => s[0] === p.status), hist = p.historico || [];
-  return `<ol class="passos">${STATUS.map(([id], k) => {
-    const [nome, acao, depoisDe] = PASSOS[id];
+  return STATUS.map(([id], k) => {
     const feito = k <= idx && (id !== "vistoria" || p.status === "vistoria" || hist.some((h) => h.status === "vistoria"));
-    const pulado = !feito && k < idx;
     const em = id === "recebido" ? p.recebido_em : id === "concluido" ? p.concluido_em : hist.find((h) => h.status === id && h.por !== "Vendedor")?.em;
+    const notas = hist.filter((h) => h.status === id && h.nota && h.por !== "Vendedor").map((h) => h.nota);
+    return { id, nome: PASSOS[id][0], feito, pulado: !feito && k < idx, em: feito ? em : "", notas };
+  });
+}
+function listaPassos(p) {
+  return `<ol class="passos">${etapasDe(p).map(({ id, nome, feito, pulado, em }) => {
+    const [, acao, depoisDe] = PASSOS[id];
     return `<li class="passo${feito ? " feito" : ""}"><span class="c">${feito ? "✓" : pulado ? "–" : ""}</span><span class="nome">${nome}</span>${feito && em ? `<span class="quando">${dt(em)}</span>` : pulado ? '<span class="quando">não exigida</span>' : ""}${depoisDe?.includes(p.status) ? `<button class="sm" data-passo="${id}">${acao}</button>` : ""}</li>`;
   }).join("")}</ol>`;
 }
@@ -1135,16 +1145,58 @@ function resumoFicha(f) {
     <div class="cartao"><h2>Proprietário e comprador</h2>${pessoa("Proprietário atual (vendedor)", f.proprietario || {}, "Não informado.")}${pessoa("Comprador", f.comprador || {}, "Ainda não informado.")}${negocio.length ? `<div class="pessoa"><span class="papel">Negócio</span>${linha(negocio)}</div>` : ""}</div></div>`;
 }
 
+// "Imprimir" no processo: relatório em PDF no padrão do recibo, com etapas, datas, documentos e valores
+async function emitirRelatorio(p) {
+  const d = modal(`<h2>${esc(TITULO_RELATORIO)}</h2><div id="relc"><p class="muted">Montando o relatório…</p></div>`);
+  d.style.maxWidth = "640px";
+  try {
+    const minha = await baixarLogo(), logos = await carregarLogos(minha);
+    const f = p.ficha || {}, v = f.veiculo || {}, concluido = !emAberto(p), dataHora = (x) => (x ? dt(x) : "—");
+    const pessoa = (papel, x = {}) => ({ papel, linhas: [x.nome || "Não informado", x.cpf ? "CPF " + x.cpf : "", x.telefone ? "Tel. " + x.telefone : "", x.cidade || ""].filter(Boolean) });
+    const tabelas = [{ titulo: "Andamento", colunas: [{ nome: "Etapa", peso: 36 }, { nome: "Data", peso: 22 }, { nome: "Observação", peso: 42 }],
+      linhas: etapasDe(p).map((e) => [e.nome, e.feito ? dataHora(e.em) : e.pulado ? "Não exigida" : "Pendente", e.notas.join(" · ") || "—"]) }];
+    const enviados = docsVendedor(p);
+    if (enviados.length) tabelas.push({ titulo: "Documentos enviados pelo vendedor", colunas: [{ nome: "Documento", peso: 66 }, { nome: "Conferido em", peso: 34 }],
+      linhas: enviados.map((x) => [x.nome, conferidoEm(p, x) ? dt(conferidoEm(p, x)) : "Não conferido"]) });
+    const entregues = p.docs_despachante || [];
+    tabelas.push({ titulo: "Documentos entregues pelo despachante", colunas: [{ nome: "Documento", peso: 54 }, { nome: "Formato", peso: 14 }, { nome: "Entregue em", peso: 32 }],
+      linhas: entregues.length ? entregues.map((x) => [x.nome, (x.tipo || "").toUpperCase(), dataHora(x.em)]) : [["Nenhum documento entregue até agora.", "", ""]] });
+    // com a transferência concluída, pendência não entra mais
+    if (!concluido && (p.pendencias || []).length) tabelas.push({ titulo: "Pendências", colunas: [{ nome: "Descrição", peso: 62 }, { nome: "Aberta em", peso: 22 }, { nome: "Situação", peso: 16 }],
+      linhas: p.pendencias.map((x) => [x.texto, dataHora(x.em), x.aberta ? "Em aberto" : "Resolvida"]) });
+    if (lancamentos(p).length) tabelas.push({ titulo: "Valores do serviço", total: reais(totalDe(p)), colunas: [{ nome: "Descrição", peso: 46 }, { nome: "Situação", peso: 36 }, { nome: "Valor", peso: 18, direita: true }],
+      linhas: lancamentos(p).map((i) => { const pago = pagamentoDe(p, i); return [i.descricao || "Serviço de despachante", pago ? "Pago em " + dia(pago.pago_em) : (SIT_VALOR[i.status] || ["", i.status || ""])[1], reais(i.valor)]; }) });
+    const folhas = desenharRelatorio({
+      logos, emissor: escritorio || {}, responsavel: { nome: identidade?.nome }, placa: v.placa || "",
+      emissao: new Date().toLocaleDateString("pt-BR", { timeZone: "America/Bahia" }),
+      situacao: stRot(p.status), situacaoDetalhe: concluido ? (p.concluido_em ? "em " + dia(p.concluido_em) : "") : prazoDe(p) ? "Prazo: " + diaPrazo(p) : "Sem prazo definido",
+      veiculo: [["Placa", v.placa], ["Marca e modelo", [v.marca, v.modelo].filter(Boolean).join(" ")], ["Versão", v.versao], ["Ano", v.ano], ["Cor", v.cor], ["Município / UF", v.municipio], ["Renavam", v.renavam], ["Chassi", v.chassi], ["Recebido em", p.recebido_em ? dia(p.recebido_em) : ""]],
+      pessoas: [pessoa("Proprietário atual (vendedor)", f.proprietario), pessoa("Comprador", f.comprador)],
+      tabelas,
+    }, () => document.createElement("canvas"));
+    const jpegs = folhas.map((c) => Uint8Array.from(atob(c.toDataURL("image/jpeg", 0.92).split(",")[1]), (x) => x.charCodeAt(0)));
+    const nomeDoc = TITULO_RELATORIO + (v.placa ? " - " + v.placa : "");
+    const url = URL.createObjectURL(new File([pdfDeFolhas(jpegs, nomeDoc)], nomeDoc + ".pdf", { type: "application/pdf" }));
+    d.addEventListener("close", () => setTimeout(() => URL.revokeObjectURL(url), 60000));
+    $("#relc", d).innerHTML = `<img class="recibo-previa" src="${folhas[0].toDataURL("image/jpeg", 0.8)}" alt="Prévia do relatório">
+      <p class="muted small" style="text-align:center">${folhas.length > 1 ? folhas.length + " páginas" : "1 página"}</p>
+      <div class="acoes-recibo"><a class="btn sec" href="${url}" target="_blank" rel="noopener">Abrir / imprimir</a><a class="btn sec" href="${url}" download="${esc(nomeDoc)}.pdf">Baixar PDF</a></div>`;
+  } catch (erro) {
+    console.error(erro);
+    $("#relc", d).innerHTML = '<p class="msg err">Não foi possível montar o relatório agora. Tente de novo.</p>';
+  }
+}
+
 async function paginaPacote(token, P) {
   const p = pacotes.find((x) => x.token === token);
   if (!p) return P({ ativo: "fila", titulo: "Pacote", sub: "", corpo: '<div class="cartao"><h2>Pacote não encontrado</h2><p class="muted">Ele pode ter sido cancelado pelo vendedor.</p><a class="btn" href="#/despachante/fila">Voltar à fila</a></div>' });
   marcarVisto(token);
-  let fotos = [], docs = [];
+  let fotos = [], url = {};
   if ((p.fotos || []).length) {
-    const url = await urlsAssinadas(p.fotos);
+    url = await urlsAssinadas(p.fotos);
     fotos = p.fotos.filter((c) => !c.includes("/docs/")).map((c) => url[c]).filter(Boolean);
-    docs = ((p.ficha || {}).documentos || []).map((d) => ({ nome: d.nome, tipo: d.tipo, url: url[d.arquivo] })).filter((d) => d.url);
   }
+  const docs = docsVendedor(p).map((d) => ({ ...d, url: url[d.arquivo] }));
   const meusDocs = p.docs_despachante || [], urlMeus = await urlsAssinadas(meusDocs.map((d) => d.arquivo));
   const f = p.ficha || {}, pend = p.pendencias || [], concluido = !emAberto(p);
   P({ ativo: concluido ? "concluidas" : "fila", titulo: procRot(p), sub: `Recebido em ${dt(p.recebido_em)} · vendedor ${vendedorNome(p)}`, corpo: `
@@ -1154,12 +1206,13 @@ async function paginaPacote(token, P) {
         <div style="flex:1;min-width:220px"><label for="nota">Observação (opcional, vai junto com a próxima etapa)</label><input id="nota" maxlength="200" placeholder="Ex.: documentos conferidos"></div></div>`}
       ${listaPassos(p)}
       ${concluido ? `<button data-crlv="${p.token}" class="noprint">Anexar CRL-V</button>` : '<p class="dica-falta" id="falta" role="status"></p>'}<div id="aviso"></div></div>
+    ${docs.length ? `<div class="cartao" style="margin-bottom:14px"><div class="cab"><h2>Documentos enviados pelo vendedor</h2><span class="muted small">${docs.length - faltamConferir(p)} de ${docs.length} conferido(s)</span></div>${docs.map((d, i) => { const em = conferidoEm(p, d); return `<div class="item quebra"><span class="dot ${em ? "g" : "a"}"></span><span style="flex:1;min-width:180px;overflow-wrap:anywhere">${esc(d.nome)}${em ? `<div class="muted small">Conferido em ${dt(em)}</div>` : ""}</span>${d.url ? `<a class="btn sec sm" href="${esc(d.url)}" target="_blank" rel="noopener">Abrir ${esc((d.tipo || "").toUpperCase())}</a>` : '<span class="muted small">arquivo indisponível</span>'}${concluido ? "" : `<button class="${em ? "sec" : "ok"} sm noprint" data-conf="${i}">${em ? "Desfazer" : "Marcar como conferido"}</button>`}</div>`; }).join("")}<div id="avdoc"></div></div>` : ""}
     <div class="cartao noprint" style="margin-bottom:14px"><div class="cab"><h2>Valores do serviço</h2>${lancamentos(p).length ? `<span class="muted">Total: <b>${reais(totalDe(p))}</b></span>` : ""}</div>
       ${blocoLancamentos(p)}
       ${p.status === "concluido" ? "" : camposValor(lancamentos(p).length ? "Adicionar valor" : "Enviar para aprovação")}</div>
-    <div class="cartao" style="margin-bottom:14px"><div class="cab"><h2>Pendências (${abertas(p).length} em aberto)</h2></div>
+    ${concluido ? "" : `<div class="cartao" style="margin-bottom:14px"><div class="cab"><h2>Pendências (${abertas(p).length} em aberto)</h2></div>
       ${pend.map((x) => `<div class="item"><span class="dot ${x.aberta ? (x.urgente ? "r" : "a") : "g"}"></span><span style="flex:1;${x.aberta ? "" : "text-decoration:line-through;opacity:.6"}">${esc(x.texto)}</span>${x.resposta_nova ? seloNova : ""}<span class="muted small">${dt(x.em)}</span>${x.aberta ? `<button class="ok sm" data-res="${esc(x.id)}">Resolver</button>` : ""}</div>${(x.respostas || []).map((r) => `<div style="margin:0 0 8px 19px;padding:8px 12px;background:var(--card2);border-radius:10px;font-size:14px;overflow-wrap:anywhere"><b>Vendedor:</b> ${esc(r.texto)} <span class="muted small">${dt(r.em)}</span></div>`).join("")}`).join("") || '<p class="muted">Nenhuma pendência.</p>'}
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><input id="pt" style="flex:1;min-width:200px" maxlength="300" placeholder="Nova pendência (ex.: comprador sem comprovante de endereço)"><label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="pu" style="width:auto"> urgente</label><button id="pa">Adicionar</button></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><input id="pt" style="flex:1;min-width:200px" maxlength="300" placeholder="Nova pendência (ex.: comprador sem comprovante de endereço)"><label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="pu" style="width:auto"> urgente</label><button id="pa">Adicionar</button></div></div>`}
     <div class="cartao" style="margin-bottom:14px"><div class="cab"><h2>Documentos do despachante</h2></div>
       <p class="muted small" style="margin-top:0">Anexe aqui o que o vendedor precisa receber, como o CRLV novo. Ele baixa pelo app do VTG.</p>
       ${meusDocs.map((d) => `<div class="item"><span class="dot g"></span><span style="flex:1">${esc(d.nome)} <span class="muted small">${esc((d.tipo || "").toUpperCase())} · ${dt(d.em)}</span></span>${urlMeus[d.arquivo] ? `<a class="btn sec sm" href="${esc(urlMeus[d.arquivo])}" target="_blank" rel="noopener">Abrir</a>` : ""}<button class="sec sm" data-rdoc="${esc(d.id)}">Remover</button></div>`).join("") || '<p class="muted">Nenhum documento anexado.</p>'}
@@ -1168,17 +1221,17 @@ async function paginaPacote(token, P) {
         <div style="flex:1;min-width:200px"><label style="margin-top:0">Arquivo (PDF, JPG ou PNG, até 10 MB)</label><input id="df" type="file" accept="application/pdf,image/jpeg,image/png"></div>
         <button id="da">Anexar</button></div></div>
     ${resumoFicha(f)}
-    ${(f.documentos || []).length ? `<div class="cartao" style="margin-bottom:14px"><h2>Documentos enviados pelo vendedor</h2>${(f.documentos || []).map((d) => { const x = docs.find((y) => y.nome === d.nome); return `<div class="item"><span class="dot ${x ? "g" : "a"}"></span><span style="flex:1">${esc(d.nome)}</span>${x ? `<a class="btn sec sm" href="${esc(x.url)}" target="_blank" rel="noopener">Abrir ${esc((d.tipo || "").toUpperCase())}</a>` : '<span class="muted small">arquivo indisponível</span>'}</div>`; }).join("")}</div>` : ""}
     ${fotos.length ? `<div class="cartao" style="margin-bottom:14px"><h2>Fotos</h2><div class="fotos">${fotos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Foto ${i + 1}" loading="lazy"></a>`).join("")}</div></div>` : ""}
     <div class="cartao"><h2>Histórico</h2>${[...(p.historico || [])].reverse().map((h) => `<div class="item"><span class="dot g"></span><b>${esc(stRot(h.status))}</b><span style="flex:1" class="muted">${esc(h.nota || "")}</span><span class="muted small">${dt(h.em)} · ${esc(h.por || "")}</span></div>`).join("") || '<p class="muted">Sem registros.</p>'}</div>` });
-  const rec = async (fn, args) => { const { error } = await sb.rpc(fn, { p_token: token, ...args }); if (error) return msg($("#aviso"), /valor_nao_aprovado/.test(error.message || "") ? "O vendedor ainda não aprovou o valor do serviço." : "Não foi possível salvar agora."); rotear(); };
+  const rec = async (fn, args) => { const { error } = await sb.rpc(fn, { p_token: token, ...args }); if (error) return msg($("#aviso"), /valor_nao_aprovado/.test(error.message || "") ? "O vendedor ainda não aprovou o valor do serviço." : /documentos_nao_conferidos/.test(error.message || "") ? "Confira todos os documentos do vendedor antes de avançar." : "Não foi possível salvar agora."); rotear(); };
   ligarPagamentos(p);
   if ($("#ve")) $("#ve").onclick = async () => { if (await enviarValor(token, $("#vv").value, $("#vd").value, $("#avval"))) rotear(); };
   if (!concluido) {
-    // para avançar: prazo preenchido (pode ser na hora) e valor aprovado pelo vendedor
+    // para avançar: documentos do vendedor conferidos, prazo preenchido (pode ser na hora) e valor aprovado pelo vendedor
     const bloqueio = () => {
-      const falta = [prazoDe(p) || $("#prazo").value ? "" : "preencher o prazo", precisaOk(p) ? "o vendedor aprovar o valor do serviço" : ""].filter(Boolean);
-      $("#falta").textContent = falta.length ? "Para avançar, falta " + falta.join(" e ") + "." : "";
+      const docsPend = faltamConferir(p);
+      const falta = [docsPend ? `conferir ${docsPend} documento(s) do vendedor` : "", prazoDe(p) || $("#prazo").value ? "" : "preencher o prazo", precisaOk(p) ? "o vendedor aprovar o valor do serviço" : ""].filter(Boolean);
+      $("#falta").textContent = falta.length ? "Para avançar, falta " + (falta.length > 1 ? falta.slice(0, -1).join(", ") + " e " : "") + falta.at(-1) + "." : "";
       document.querySelectorAll("[data-passo]").forEach((b) => (b.disabled = falta.length > 0));
     };
     $("#prazo").oninput = bloqueio;
@@ -1186,7 +1239,7 @@ async function paginaPacote(token, P) {
     document.querySelectorAll("[data-passo]").forEach((b) => (b.onclick = () => rec("atualizar_pacote", { p_status: b.dataset.passo, p_nota: $("#nota").value || null, p_prazo: $("#prazo").value || null })));
     $("#spz").onclick = () => $("#prazo").value ? rec("atualizar_pacote", { p_prazo: $("#prazo").value }) : msg($("#aviso"), "Escolha uma data.");
   }
-  $("#pa").onclick = async (ev) => {
+  if ($("#pa")) $("#pa").onclick = async (ev) => {
     if (!$("#pt").value.trim()) return msg($("#aviso"), "Descreva a pendência.");
     const botao = ev.currentTarget; botao.disabled = true;
     const { data, error } = await sb.rpc("adicionar_pendencia", { p_token: token, p_texto: $("#pt").value, p_urgente: $("#pu").checked });
@@ -1195,11 +1248,18 @@ async function paginaPacote(token, P) {
     if (nova) sb.functions.invoke("enviar-push", { body: { envio_token: token, pendencia_id: nova.id } }).catch(() => {});
     rotear();
   };
+  document.querySelectorAll("[data-conf]").forEach((b) => (b.onclick = async () => {
+    const d = docs[+b.dataset.conf]; b.disabled = true;
+    const { data, error } = await sb.rpc("conferir_documento", { p_token: token, p_arquivo: d.arquivo, p_conferido: !conferidoEm(p, d) });
+    if (error) { b.disabled = false; return msg($("#avdoc"), "Não foi possível salvar agora."); }
+    p.docs_conferidos = data?.docs_conferidos || {};
+    rotear();
+  }));
   $("#da").onclick = async () => { if (await anexarDocumento(token, $("#dt").value, $("#df").files[0], $("#aviso"))) rotear(); };
   document.querySelectorAll("[data-rdoc]").forEach((b) => (b.onclick = () => rec("remover_documento_pacote", { p_id: b.dataset.rdoc })));
   document.querySelectorAll("[data-res]").forEach((b) => (b.onclick = () => rec("resolver_pendencia", { p_id: b.dataset.res })));
   if (temRespostaNova(p)) sb.rpc("marcar_respostas_vistas", { p_token: token }).then(({ error }) => { if (!error) { (p.pendencias || []).forEach((x) => { x.resposta_nova = false; }); pintarAlertas(); } }, () => {});   // já está na tela: deixa de ser nova
-  $("#pr").onclick = () => window.print();
+  $("#pr").onclick = () => emitirRelatorio(p);
   ligarCopiar(f);
 }
 
