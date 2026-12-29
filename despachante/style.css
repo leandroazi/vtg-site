@@ -168,8 +168,8 @@ dl.kv dd { font-weight:600; text-align:right; word-break:break-word; } dl.kv > :
 .so-print { display:none; }
 @media print { .so-print { display:block; } .tabela a { color:inherit; text-decoration:none; } }
 /* relatório no padrão VTG: capa, painel e totais */
-.rel-capa { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; background:#06111e; color:#fff; border:1px solid var(--stroke); border-bottom:4px solid #008ffd; border-radius:14px; padding:18px 20px; margin-bottom:14px; }
-.rel-capa img { height:30px; } .rel-capa h2 { margin:0; font-size:18px; text-align:right; } .rel-capa p { margin:2px 0 0; color:#c9d6e4; font-size:13px; text-align:right; }
+.rel-capa { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; background:var(--card); color:var(--txt); border:1px solid var(--stroke); border-bottom:4px solid #008ffd; border-radius:14px; padding:18px 20px; margin-bottom:14px; }
+.rel-capa img { height:30px; } .rel-capa h2 { margin:0; font-size:18px; text-align:right; } .rel-capa p { margin:2px 0 0; color:var(--muted); font-size:13px; text-align:right; }
 .rel .kpi { border-top:3px solid var(--muted); } .rel .kpi.k-g { border-top-color:var(--ok); } .rel .kpi.k-a { border-top-color:var(--warn); } .rel .kpi.k-r { border-top-color:var(--bad); }
 .rel .kpis { grid-template-columns:repeat(4,minmax(0,1fr)); }
 @media (max-width: 1180px) { .rel .kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } }

@@ -664,7 +664,7 @@ function paginaRelatorios(P) {
       ${filtroRel.periodo === "datas" ? `<div><label>De</label><input id="rde" type="date" value="${esc(filtroRel.de)}"></div><div><label>Até</label><input id="rate" type="date" value="${esc(filtroRel.ate)}"></div>` : ""}
       <div><label>Situação</label><select id="rs">${opc(filtroRel.situacao, [["", "Todas"], ...Object.entries(SIT_REL).map(([k, v]) => [k, v[1]])])}</select></div>
       <button id="rpdf"${linhas.length ? "" : " disabled"}>Imprimir / PDF</button><button class="sec" id="rcsv"${linhas.length ? "" : " disabled"}>Baixar planilha</button></div></div>
-    <div class="rel-capa"><img src="logo.png" alt="VTG"><div><h2>Relatório financeiro</h2><p>${esc(escritorio?.nome || "Despachante")} · ${periodo}</p><p>Emitido em ${dt(new Date().toISOString())}</p></div></div>
+    <div class="rel-capa"><img class="noprint" src="${logoSrc()}" alt="VTG"><img class="so-print" src="logo-claro.png" alt="VTG"><div><h2>Relatório financeiro</h2><p>${esc(escritorio?.nome || "Despachante")} · ${periodo}</p><p>Emitido em ${dt(new Date().toISOString())}</p></div></div>
     <div class="kpis">${Object.keys(SIT_REL).map(total).join("")}</div>
     <div class="rel-graf">
       <div class="cartao"><div class="cab"><h2>Recebido por mês</h2><span class="muted small">últimos 6 meses</span></div>${graficoMeses(de, ate)}</div>
