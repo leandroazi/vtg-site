@@ -2,6 +2,7 @@
 (function () {
   var I = window.ALINE_ICONS = window.ALINE_ICONS || {};
   var add = {
+    "funnel": '<path d="M4 5h16l-6 7v5l-4 2v-7z"/>',
     "book": '<path d="M3 19a9 9 0 0 1 9 0 9 9 0 0 1 9 0M3 6a9 9 0 0 1 9 0 9 9 0 0 1 9 0M3 6v13M12 6v13M21 6v13"/>',
     "external": '<path d="M12 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6M11 13l9-9M15 4h5v5"/>',
     "dashboard": '<path d="M4 4h6v8H4zM14 4h6v5h-6zM14 13h6v7h-6zM4 16h6v4H4z"/>',

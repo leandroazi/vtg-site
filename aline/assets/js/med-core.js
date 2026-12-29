@@ -153,6 +153,7 @@
     { id: "hoje", label: "Atendimento de hoje", icon: "stethoscope", who: ["titular", "parceiro", "secretaria"] },
     { id: "agenda", label: "Agenda", icon: "calendar-event", who: ["titular", "parceiro", "secretaria"] },
     { id: "pacientes", label: "Pacientes", icon: "users", who: ["titular", "parceiro", "secretaria"] },
+    { id: "crm", label: "CRM", icon: "funnel", who: ["titular", "parceiro", "secretaria"], demoOnly: true },
     { id: "salas", label: "Salas", icon: "door", who: ["titular", "parceiro", "secretaria"] },
     { id: "financeiro", label: "Financeiro", icon: "wallet", who: ["titular", "secretaria"] },
     { id: "equipe", label: "Equipe e ajustes", icon: "settings", who: ["titular"] },
@@ -175,7 +176,7 @@
     if (!Med.user || !main) return;
     var r = parse(), item = NAV.filter(function (n) { return n.id === r.id; })[0];
     if (r.id === "caixa") { location.replace("#/financeiro"); return; } /* endereço antigo */
-    if (!item || item.who.indexOf(profile(Med.user)) < 0) { location.replace("#/painel"); return; }
+    if (!item || item.who.indexOf(profile(Med.user)) < 0 || (item.demoOnly && A.mode !== "demo")) { location.replace("#/painel"); return; }
     clearTickers(); document.body.classList.remove("nav-open");
     current = r.id; Array.prototype.forEach.call(navEl.querySelectorAll("a"), function (a) { a.setAttribute("aria-current", a.dataset.id === r.id ? "page" : "false"); });
     document.title = item.label + " | Área médica";
@@ -183,7 +184,7 @@
     var view = Med.views[r.id]; if (!view) { main.innerHTML = ""; main.appendChild(empty("Esta área está em preparação.")); return; }
     var token = {}; route.token = token;
     Promise.resolve().then(function () { return Med.can("finance") ? D.ensureFinance().then(function () { Med.autoCloseCheck(); }) : null; }).then(function () { return view(r, token); }).then(function (node) {
-      if (route.token !== token) return; main.innerHTML = ""; if (node) main.appendChild(node); main.focus({ preventScroll: true });
+      if (route.token !== token) return; main.innerHTML = ""; if (node) main.appendChild(node); main.focus({ preventScroll: true }); if (Med.afterRoute) Med.afterRoute();
     }).catch(function (e) { if (window.console && !(e && e.pt)) console.error("Área médica:", e); if (route.token !== token) return; main.innerHTML = ""; main.appendChild(empty((e && (e.pt || U.errMsg(e))) || "Não foi possível carregar.", "alert-triangle")); });
   }
   /* fechamento automático da meia-noite: cria os fechamentos que faltam e avisa a médica titular */
@@ -198,10 +199,10 @@
     Med.navBadge("financeiro", Med.profile() === "titular" ? pend : 0);
     return made;
   };
-  Med.navBadge = function (id, n) {
+  Med.navBadge = function (id, n, title) {
     var a = navEl && navEl.querySelector('a[data-id="' + id + '"]'); if (!a) return;
     var b = a.querySelector(".m-nav__badge"); if (b) b.remove();
-    if (n > 0) a.appendChild(h("span", { class: "m-nav__badge", title: "Fechamento de caixa aguardando conferência" }, String(n)));
+    if (n > 0) a.appendChild(h("span", { class: "m-nav__badge", title: title || "Fechamento de caixa aguardando conferência" }, String(n)));
   };
   Med.refresh = route;
   Med.stale = function (token) { return route.token !== token; };
@@ -257,7 +258,7 @@
 
   function start() {
     clearTickers(); root.innerHTML = ""; document.body.classList.add("m-in");
-    var p = profile(Med.user), items = NAV.filter(function (n) { return n.who.indexOf(p) > -1; });
+    var p = profile(Med.user), items = NAV.filter(function (n) { return n.who.indexOf(p) > -1 && !(n.demoOnly && A.mode !== "demo"); });
     navEl = h("nav", { class: "m-nav", "aria-label": "Seções da área médica" }, items.map(function (n) { return h("a", { href: "#/" + n.id, "data-id": n.id, "aria-current": "false" }, icon(n.icon), h("span", null, n.label)); }));
     var roleLabel = p === "titular" ? "Médica titular" : (p === "parceiro" ? "Médico parceiro" : "Secretaria");
     var side = h("aside", { class: "m-side", id: "m-side" },

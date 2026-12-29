@@ -259,8 +259,8 @@
       });
     }
     /* nova consulta / remarcar */
-    function apptForm(a) {
-      var edit = !!a; a = a || {};
+    function apptForm(a, pre) {
+      var edit = !!a; a = a || {}; if (pre && !a.patient_id) a.patient_id = pre;
       A.listPatients("").then(function (pats) {
         Med.dialog(edit ? "Remarcar consulta" : "Nova consulta", function (b, close) {
           var ps = Med.select([["", "Escolha o paciente"]].concat(pats.map(function (p) { return [p.id, p.name]; })), a.patient_id || ""); if (edit) ps.disabled = true;
@@ -347,6 +347,9 @@
     root.appendChild(h("div", { class: "m-cal__bar" }, h("div", { class: "m-cal__nav" }, h("button", { type: "button", class: "m-iconbtn", "aria-label": "Anterior", onclick: function () { step(-1); } }, icon("chevron-left")), btn("Hoje", { cls: "m-btn--xs", onclick: function () { cursor = today; load(); } }), h("button", { type: "button", class: "m-iconbtn", "aria-label": "Próximo", onclick: function () { step(1); } }, icon("chevron-right")), titleEl), h("div", { class: "m-cal__tools" }, docSel, segEl)));
     if (Med.can("allDoctors") && D.doctors().length > 1) root.appendChild(h("ul", { class: "m-legend m-legend--docs" }, D.doctors().map(function (d) { return h("li", null, h("i", { style: "background:" + docColor(d.id) }), d.name); })));
     root.appendChild(view);
-    return load().then(function () { return root; });
+    return load().then(function () {
+      if (Med.pendingAppt) { var pre = Med.pendingAppt; Med.pendingAppt = null; setTimeout(function () { if (!Med.stale(token)) apptForm(null, pre); }, 80); } /* vindo do CRM: abre a nova consulta já com o paciente */
+      return root;
+    });
   };
 })();

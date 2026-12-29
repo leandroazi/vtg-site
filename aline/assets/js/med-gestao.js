@@ -216,11 +216,12 @@
   /* ================= EQUIPE E AJUSTES ================= */
   Med.views.equipe = function (r, token) {
     var tab = r.arg || "acessos", root = h("div", { class: "m-stack" }), body = h("div"), tabs = [["acessos", "Acessos", "users"], ["salas", "Salas", "door"], ["agenda", "Agenda online", "calendar-check"], ["recibos", "Recibos", "file-certificate"], ["atividade", "Atividade", "shield-lock"]];
+    if (A.mode === "demo" && window.Med.crmSettingsTab) tabs.splice(4, 0, ["crm", "CRM", "funnel"]);
     if (A.mode === "demo") tabs.push(["demo", "Demonstração", "refresh"]);
-    root.appendChild(Med.pageHead("Equipe e ajustes", "Acessos, salas, horários do agendamento online, dados do recibo e registro de atividade."));
+    root.appendChild(Med.pageHead("Equipe e ajustes", "Acessos, salas, horários do agendamento online, dados do recibo, prazos do CRM e registro de atividade."));
     root.appendChild(h("div", { class: "m-tabs", role: "tablist" }, tabs.map(function (t) { return h("a", { role: "tab", href: "#/equipe/" + t[0], "aria-selected": String(t[0] === tab) }, icon(t[2]), t[1]); })));
     root.appendChild(body);
-    var fn = { acessos: tabAcessos, salas: tabSalas, agenda: tabAgenda, recibos: function (b) { Med.receiptSettingsTab(b); }, atividade: tabAtividade, demo: tabDemo }[tab] || tabAcessos;
+    var fn = { acessos: tabAcessos, salas: tabSalas, agenda: tabAgenda, recibos: function (b) { Med.receiptSettingsTab(b); }, atividade: tabAtividade, crm: function (b) { Med.crmSettingsTab(b); }, demo: tabDemo }[tab] || tabAcessos;
     return Promise.resolve(fn(body, token)).then(function () { return root; });
   };
   function tabAcessos(body) {
@@ -285,6 +286,6 @@
   }
   function tabDemo(body) {
     if (Med.can("finance")) body.appendChild(Med.card("Simular a meia-noite", h("div", { class: "m-stack m-stack--tight" }, h("p", null, "Em uso real, o sistema encerra sozinho, à meia-noite, o caixa de todo dia que ninguém fechou, e a Dra. Aline recebe o aviso para conferir. Aqui na demonstração você pode ver como fica sem esperar a virada do dia: o caixa de hoje é encerrado agora pelo sistema."), btn("Simular o fechamento automático de hoje", { icon: "lock", onclick: function () { var made = D.autoClose({ force: true }); Med.toast(made.length ? "Caixa de hoje encerrado automaticamente. A médica titular vê o aviso para conferir." : "Nada a encerrar: hoje já está fechado ou não tem lançamentos."); Med.navBadge("financeiro", Med.profile() === "titular" ? D.pendingReviews().length : 0); } })), { sub: "Somente na demonstração" }));
-    body.appendChild(Med.card("Dados de demonstração", h("div", null, h("p", null, "Todos os pacientes, consultas, reservas e lançamentos desta área são fictícios e ficam apenas neste navegador. Você pode devolvê-los ao estado inicial a qualquer momento."), btn("Redefinir demonstração", { cls: "m-btn--danger", icon: "refresh", onclick: function () { Med.confirm("Redefinir a demonstração?", "Tudo o que foi criado ou alterado volta ao estado inicial. Você será levado(a) à tela de entrada.", function () { D.reset(); (A.resetDemo ? A.resetDemo() : Promise.resolve()).then(function () { Med.signOut("Demonstração redefinida."); }); }, "Redefinir", true); } }))));
+    body.appendChild(Med.card("Dados de demonstração", h("div", null, h("p", null, "Todos os pacientes, consultas, reservas e lançamentos desta área são fictícios e ficam apenas neste navegador. Você pode devolvê-los ao estado inicial a qualquer momento."), btn("Redefinir demonstração", { cls: "m-btn--danger", icon: "refresh", onclick: function () { Med.confirm("Redefinir a demonstração?", "Tudo o que foi criado ou alterado volta ao estado inicial. Você será levado(a) à tela de entrada.", function () { D.reset(); if (window.MedCRM) window.MedCRM.reset(); (A.resetDemo ? A.resetDemo() : Promise.resolve()).then(function () { Med.signOut("Demonstração redefinida."); }); }, "Redefinir", true); } }))));
   }
 })();

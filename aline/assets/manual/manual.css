@@ -97,8 +97,8 @@ li::marker{color:var(--teal)}
 
 .split--perfis{gap:48px;margin-top:32px}
 .perf{width:1120px;font-size:28px;color:var(--ink)}
-.perf th{background:var(--dark2);color:var(--on-dark);font-weight:600;text-align:left;padding:18px 16px}
-.perf td{padding:20px 16px;color:var(--ink)}
+.perf th{background:var(--dark2);color:var(--on-dark);font-weight:600;text-align:left;padding:15px 16px}
+.perf td{padding:13px 16px;color:var(--ink)}
 .perf tr.alt td{background:var(--cream)}
 .side{width:496px}
 .shot4{width:496px;height:331px;border-radius:12px;box-shadow:0 12px 32px rgba(47,61,64,0.2);object-fit:cover}
