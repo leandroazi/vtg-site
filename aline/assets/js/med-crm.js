@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   var Med = window.Med, h = Med.h, icon = Med.icon, btn = Med.btn, A = Med.A, U = Med.U, D = Med.D, C = window.MedCRM;
-  var TABS = [["funil", "Funil", "funnel"], ["contatos", "Contatos", "users"], ["tarefas", "Tarefas", "check"], ["indicadores", "Indicadores", "chart-bar"], ["modelos", "Modelos de mensagem", "message-circle"]];
+  var TABS = [["dashboard", "Dashboard", "dashboard"], ["funil", "Funil", "funnel"], ["contatos", "Contatos", "users"], ["tarefas", "Tarefas", "check"], ["indicadores", "Indicadores", "chart-bar"], ["modelos", "Modelos de mensagem", "message-circle"], ["teste", "Informações de teste", "info"]];
   var F = { q: "", source: "", owner: "", tag: "", stage: "", sort: "acao", mine: "all" };
   var OPEN = {}; /* colunas do funil com a lista completa aberta */
   var LIMIT = 8, sugOpen = false;
@@ -55,7 +55,7 @@
   function tabsBar(active, ctx) {
     var late = ctx ? myDue(ctx).length : 0;
     return h("div", { class: "m-tabs", role: "tablist" }, TABS.filter(function (t) { return t[0] !== "modelos" || team(); }).map(function (t) {
-      return h("a", { role: "tab", href: "#/crm" + (t[0] === "funil" ? "" : "/" + t[0]), "aria-selected": String(t[0] === active) }, icon(t[2]), t[1], t[0] === "tarefas" && late ? h("span", { class: "m-tab__badge", title: "Tarefas de hoje e atrasadas" }, String(late)) : null);
+      return h("a", { role: "tab", href: "#/crm" + (t[0] === "dashboard" ? "" : "/" + t[0]), "aria-selected": String(t[0] === active) }, icon(t[2]), t[1], t[0] === "tarefas" && late ? h("span", { class: "m-tab__badge", title: "Tarefas de hoje e atrasadas" }, String(late)) : null);
     }));
   }
   function myDue(ctx) {
@@ -249,6 +249,108 @@
     var data = weeks.map(function (w) { return { label: U.fmtShort(w.a0).slice(0, 5), tipHead: "Semana de " + U.fmtShort(w.a0).slice(0, 5) + " a " + U.fmtShort(w.a1).slice(0, 5), v: [w.n] }; });
     root.appendChild(Med.charts.card("Novos contatos por semana", "Últimas 8 semanas", Med.charts.columns({ data: data, series: [{ name: "Novos contatos", color: C0.lilac }], height: 200, values: true, fmt: String }), { cols: [{ label: "Semana", cell: function (r) { return r.tipHead; } }, { label: "Novos contatos", num: true, cell: function (r) { return String(r.v[0]); } }], rows: data }));
     root.appendChild(h("p", { class: "m-note m-note--flat" }, icon("info"), "Os números usam os dados fictícios da demonstração. Os indicadores contam pessoas e consultas, nunca informações de saúde."));
+    return root;
+  }
+
+  /* ---------------- dashboard ---------------- */
+  function weekStart(d) { return U.addDays(d, -((U.weekday(d) + 6) % 7)); }
+  function tabDashboard(ctx, redraw) {
+    var root = h("div", { class: "m-stack" }), t = ctx.t, C0 = Med.charts.C, isTeam = team();
+    var count = function (st) { return ctx.items.filter(function (i) { return i.stage === st; }).length; };
+    var toConfirm = ctx.appts.filter(function (a) { return a.status === "solicitada" && a.date >= t && ctx.map[a.patient_id]; }).sort(function (a, b) { return (a.date + a.time).localeCompare(b.date + b.time); });
+    var due = myDue(ctx).slice().sort(function (a, b) { return a.due.localeCompare(b.due); }), late = due.filter(function (x) { return x.due < t; }).length;
+    var week = U.addDays(t, -6), fresh = ctx.items.filter(function (i) { return C.dayOf(i.first_seen || i.created_at) >= week; }).length;
+    root.appendChild(h("p", { class: "m-note crm-note-link" }, icon("info"), h("span", null, "Demonstração com dados fictícios, guardados só neste navegador. ", h("a", { href: "#/crm/teste" }, "Entradas de teste e roteiro"), ".")));
+    var kp = [
+      Med.kpi("Pedidos a confirmar", String(toConfirm.length), { icon: "calendar-check", note: toConfirm.length ? "Pedidos do site aguardando a equipe" : "Nenhum pedido pendente" }),
+      Med.kpi("Tarefas de hoje", String(due.length), { icon: "check", note: late ? Med.plural(late, "atrasada", "atrasadas") : "Nenhuma atrasada", cls: late ? "is-neg" : "" })
+    ];
+    if (isTeam) kp.push(Med.kpi("Novos contatos", String(fresh), { icon: "user-plus", note: "Nos últimos 7 dias" }));
+    kp.push(Med.kpi("Consultas marcadas", String(count("marcada")), { icon: "calendar-event", note: "Pessoas com consulta à frente" }),
+      Med.kpi("Retornos a agendar", String(count("retorno")), { icon: "repeat", note: "Prazo do retorno: " + ctx.cfg.return_days + " dias" }),
+      Med.kpi("Sem retorno", String(count("inativo")), { icon: "hourglass", note: "Mais de " + ctx.cfg.inactive_days + " dias sem consulta" }));
+    root.appendChild(h("div", { class: "m-kpis" + (kp.length === 6 ? " crm-kpis--3" : "") }, kp));
+
+    /* funil por etapa e novos contatos por semana */
+    var total = ctx.items.length || 1;
+    var stages = C.STAGES.map(function (s) { var n = count(s.id); return { label: s.label, value: n, note: Math.round(n / total * 100) + "% do total" }; });
+    var grid = isTeam ? h("div", { class: "m-grid2" }) : h("div", { class: "m-stack" });
+    grid.appendChild(Med.charts.card("Funil por etapa", Med.plural(ctx.items.length, "pessoa", "pessoas") + " hoje, da primeira conversa ao retorno", h("div", { class: "m-stack m-stack--tight" }, Med.charts.hbars({ data: stages, name: "Pessoas", fmt: String, color: C0.teal }), h("div", { class: "m-btnrow" }, h("a", { class: "m-btn m-btn--xs", href: "#/crm/funil" }, icon("funnel"), h("span", null, "Abrir o funil")))), { cols: [{ label: "Etapa", cell: function (r) { return r.label; } }, { label: "Pessoas", num: true, cell: function (r) { return String(r.value); } }, { label: "Do total", num: true, cell: function (r) { return r.note; } }], rows: stages }));
+    var weeks = [], cur = weekStart(t), i;
+    for (i = 7; i >= 0; i--) { var a0 = U.addDays(cur, -7 * i), a1 = U.addDays(a0, 6); weeks.push({ a0: a0, a1: a1, n: ctx.items.filter(function (it) { var d = C.dayOf(it.first_seen || it.created_at); return d >= a0 && d <= a1; }).length }); }
+    var wdata = weeks.map(function (w) { return { label: U.fmtShort(w.a0).slice(0, 5), tipHead: "Semana de " + U.fmtShort(w.a0).slice(0, 5) + " a " + U.fmtShort(w.a1).slice(0, 5), v: [w.n] }; });
+    if (isTeam) grid.appendChild(Med.charts.card("Novos contatos por semana", "Últimas 8 semanas", Med.charts.columns({ data: wdata, series: [{ name: "Novos contatos", color: C0.lilac }], height: 220, values: true, fmt: String }), { cols: [{ label: "Semana", cell: function (r) { return r.tipHead; } }, { label: "Novos contatos", num: true, cell: function (r) { return String(r.v[0]); } }], rows: wdata }));
+    root.appendChild(grid);
+
+    /* próximas ações e pedidos a confirmar */
+    var grid2 = h("div", { class: "m-grid2" });
+    var tasksBody = due.length ? h("ul", { class: "crm-list" }, due.slice(0, 5).map(function (x) {
+      var it = ctx.map[x.ref], isLate = x.due < t;
+      var check = h("button", { type: "button", class: "crm-check", "aria-pressed": "false", "aria-label": "Concluir a tarefa: " + x.title, onclick: function () { C.doneTask(x.id, me().name); Med.toast("Tarefa concluída."); redraw(); } }, icon("check"));
+      return h("li", { class: "crm-task" + (isLate ? " is-late" : "") }, check, h("div", { class: "crm-task__body" }, h("b", null, x.title), h("small", null, (it ? it.name + " · " : "") + dueText(x.due, t))),
+        h("div", { class: "crm-task__act" }, it ? h("a", { class: "m-btn m-btn--xs", href: "#/crm/contato/" + it.id, onclick: function (e) { e.preventDefault(); openFicha(it.id, redraw); }, "aria-label": "Abrir a ficha de " + it.name }, icon("user"), h("span", null, "Ficha")) : null));
+    })) : Med.empty("Nenhuma tarefa para hoje.", "check");
+    var sugN = ctx.suggestions.filter(function (s) { return ctx.map[s.ref]; }).length;
+    grid2.appendChild(Med.card("Próximas ações", h("div", { class: "m-stack m-stack--tight" }, tasksBody,
+      due.length > 5 ? h("p", { class: "crm-glance__more" }, "Mostrando 5 de " + due.length + ".") : null,
+      h("div", { class: "m-btnrow" }, h("a", { class: "m-btn m-btn--xs", href: "#/crm/tarefas" }, icon("check"), h("span", null, sugN ? "Ver tarefas e " + Med.plural(sugN, "sugestão", "sugestões") : "Ver tarefas")))),
+      { sub: "Tarefas de hoje e atrasadas" + (isTeam ? ", de quem está com você" : ""), cls: late ? "crm-late-card" : "" }));
+    var reqBody = toConfirm.length ? h("ul", { class: "crm-list" }, toConfirm.slice(0, 5).map(function (a) {
+      var it = ctx.map[a.patient_id];
+      return h("li", { class: "crm-task" }, h("div", { class: "crm-task__body" }, h("b", null, it.name), h("small", null, "Pedido para " + apptText(a))),
+        h("div", { class: "crm-task__act" }, h("a", { class: "m-btn m-btn--xs m-btn--primary", href: "#/agenda/" + a.date }, icon("calendar-event"), h("span", null, "Abrir na Agenda"))));
+    })) : Med.empty("Nenhum pedido aguardando a equipe.", "calendar-check");
+    grid2.appendChild(Med.card("Pedidos a confirmar", h("div", { class: "m-stack m-stack--tight" }, reqBody, toConfirm.length > 5 ? h("p", { class: "crm-glance__more" }, "Mostrando 5 de " + toConfirm.length + ". Os demais estão na Agenda.") : null), { sub: "Pedidos de consulta feitos pelo site" }));
+    root.appendChild(grid2);
+
+    /* origem dos contatos */
+    var src = C.SOURCES.map(function (s) { return { label: s[1], value: ctx.items.filter(function (i) { return i.source === s[0]; }).length }; }).filter(function (x) { return x.value > 0; }).sort(function (a, b) { return b.value - a.value; });
+    if (src.length) root.appendChild(Med.charts.card("De onde vêm os contatos", "Todos os contatos e pacientes, por origem", Med.charts.hbars({ data: src, name: "Pessoas", fmt: String, color: C0.terra }), { cols: [{ label: "Origem", cell: function (r) { return r.label; } }, { label: "Pessoas", num: true, cell: function (r) { return String(r.value); } }], rows: src }));
+    root.appendChild(h("p", { class: "m-note m-note--flat" }, icon("info"), "O dashboard conta pessoas e consultas, nunca informações de saúde. Para comparar períodos, use a aba Indicadores."));
+    return root;
+  }
+
+  /* ---------------- informações de teste ---------------- */
+  function tabTeste(ctx, redraw) {
+    var root = h("div", { class: "m-stack" }), prof = Med.profile(), mine = Med.user || {};
+    root.appendChild(Med.card("Como testar o CRM", h("div", { class: "m-stack m-stack--tight" },
+      h("p", null, "O CRM funciona só na demonstração. Nomes, telefones e e-mails são fictícios e ficam apenas neste navegador. Nada é enviado a ninguém: o botão de mensagem abre o WhatsApp ou o e-mail para a equipe revisar e enviar."),
+      h("p", { class: "m-note m-note--flat" }, icon("info"), "Você entrou como " + (mine.name || "") + ". Para ver o CRM com outro perfil, saia da Área médica e entre de novo.")), { sub: "Somente na demonstração" }));
+    var rows = [
+      { id: "titular", who: "Médica titular", how: ["“Dra. Aline Souza” ou CRM ", h("code", null, "24197 BA")], sees: "Tudo: funil, contatos, tarefas, indicadores e modelos de mensagem. Define os prazos do funil em Equipe e ajustes." },
+      { id: "parceiro", who: "Médico parceiro", how: ["CRM ", h("code", null, "11111 BA"), " (Dr. Tiago Barreto)"], sees: "Só os próprios pacientes. Não vê contatos da equipe, não cria “Novo contato” e não edita modelos." },
+      { id: "secretaria", who: "Secretária", how: ["Aba “Equipe e secretaria”, nome ", h("code", null, "Mariana Lopes")], sees: "Funil, contatos, tarefas e mensagens. Nunca vê o conteúdo clínico do prontuário." }
+    ];
+    root.appendChild(Med.card("Entradas de teste", h("div", { class: "m-stack m-stack--tight" },
+      Med.table([
+        { label: "Perfil", cell: function (r) { return h("span", null, h("b", null, r.who), r.id === prof ? [" ", Med.chip("Você está aqui", "ok")] : null); } },
+        { label: "Como entrar", cell: function (r) { return h("span", null, r.how); } },
+        { label: "O que aparece no CRM", cell: function (r) { return h("span", null, r.sees); } }
+      ], rows, { label: "Entradas de teste por perfil", cls: "crm-logins" }),
+      h("p", null, "Senha de todos os perfis da equipe: ", h("code", null, "demo2026"), ". Na Área do paciente, o código de acesso é ", h("code", null, "123456"), "."),
+      h("div", { class: "m-btnrow" }, h("a", { class: "m-btn m-btn--xs", href: "paciente.html", target: "_blank", rel: "noopener" }, icon("external"), h("span", null, "Abrir a Área do paciente")))), { sub: "Logins fictícios para a demonstração" }));
+    var steps = [
+      ["Dashboard", "Confira os números do dia, o funil por etapa e as próximas ações.", "#/crm", "Abrir o dashboard"],
+      ["Funil", "Arraste um cartão para outra etapa. O cadeado mostra que a etapa ficou fixa; na ficha, “Voltar à organização automática” desfaz.", "#/crm/funil", "Abrir o funil"],
+      ["Ficha da pessoa", "Clique no nome de alguém: histórico, dados de contato, origem, etiquetas e observação interna. O conteúdo clínico não aparece aqui.", "#/crm/contatos", "Abrir contatos"],
+      ["Mensagem", "Use o botão do WhatsApp num cartão. O texto vem do modelo, já com o nome. Quem não autorizou o contato fica bloqueado até a autorização ser marcada.", "#/crm/funil", "Abrir o funil"],
+      ["Tarefas", "Conclua, adie ou crie uma tarefa. Veja as sugestões do sistema, como confirmar um pedido ou convidar para o retorno.", "#/crm/tarefas", "Abrir tarefas"],
+      ["Pedido pelo site", "Abra o agendamento, faça um pedido neste mesmo navegador e volte. A pessoa aparece em “Novo contato”, com a marca “A confirmar”.", "agendar.html", "Abrir o agendamento", true],
+      ["De contato a paciente", "Crie um “Novo contato”, use “Cadastrar como paciente” e depois “Agendar consulta”: a Agenda abre já com a pessoa escolhida.", "#/crm/funil", "Abrir o funil"],
+      ["Indicadores", "Mude o período (7, 30 ou 90 dias) e alterne entre gráfico e tabela.", "#/crm/indicadores", "Abrir indicadores"]
+    ];
+    if (Med.profile() === "titular") steps.push(["Prazos do funil", "Em Equipe e ajustes, aba CRM, mude os dias para “Retorno a agendar” e “Sem retorno” e veja o funil se reorganizar.", "#/equipe/crm", "Abrir ajustes"]);
+    if (team()) steps.push(["Modelos de mensagem", "Edite um texto e veja como ele fica com o nome e a data de uma pessoa de exemplo.", "#/crm/modelos", "Abrir modelos"]);
+    steps.push(["Outro perfil", "Saia e entre como o Dr. Tiago (parceiro) para ver só os pacientes dele, e como a Mariana (secretária) para comparar.", "", ""]);
+    root.appendChild(Med.card("Roteiro rápido", h("ol", { class: "crm-steps" }, steps.map(function (st) {
+      return h("li", null, h("div", null, h("b", null, st[0]), h("span", null, st[1])),
+        st[2] ? h("a", { class: "m-btn m-btn--xs", href: st[2], target: st[4] ? "_blank" : null, rel: st[4] ? "noopener" : null }, h("span", null, st[3])) : null);
+    })), { sub: "Do primeiro contato ao retorno" }));
+    root.appendChild(Med.card("Dados de teste", h("div", { class: "m-stack m-stack--tight" },
+      h("p", null, "Contatos, tarefas, registros e modelos do CRM voltam ao estado inicial. Pacientes e consultas da demonstração não mudam."),
+      h("div", { class: "m-btnrow" }, btn("Restaurar os dados de teste do CRM", { icon: "repeat", onclick: function () {
+        Med.confirm("Restaurar os dados de teste do CRM?", "Contatos, tarefas, registros e modelos criados por você serão apagados e o CRM volta ao estado inicial.", function () { C.reset(); Med.toast("CRM restaurado."); redraw(); }, "Restaurar", true);
+      } })))));
     return root;
   }
 
@@ -469,7 +571,7 @@
 
   /* ---------------- view ---------------- */
   Med.views.crm = function (r, token) {
-    var tab = TABS.some(function (x) { return x[0] === r.arg; }) ? r.arg : "funil", openId = r.arg === "contato" ? r.sub : "";
+    var tab = TABS.some(function (x) { return x[0] === r.arg; }) ? r.arg : "dashboard", openId = r.arg === "contato" ? r.sub : "";
     if (r.arg === "contato") tab = "contatos";
     if (tab === "modelos" && !team()) { Med.go("crm"); return null; }
     var root = h("div", { class: "m-stack" }), body = h("div", { class: "m-stack" }), barHost = h("div");
@@ -478,7 +580,7 @@
     actions.push(btn("Nova tarefa", { icon: "plus", onclick: function () { C.context().then(function (ctx) { taskDialog(null, ctx, redraw); }); } }));
     root.appendChild(Med.pageHead("CRM · Relacionamento", sub(), actions));
     root.appendChild(barHost); root.appendChild(body);
-    var drawers = { funil: tabFunil, contatos: tabContatos, tarefas: tabTarefas, indicadores: tabIndicadores, modelos: tabModelos };
+    var drawers = { dashboard: tabDashboard, teste: tabTeste, funil: tabFunil, contatos: tabContatos, tarefas: tabTarefas, indicadores: tabIndicadores, modelos: tabModelos };
     var busy = false;
     function redraw(refilter) {
       if (Med.stale(token)) return Promise.resolve();
@@ -506,6 +608,37 @@
         Med.field("Sem retorno, depois de (dias)", ina, "Dias sem consulta. Deve ser maior que o prazo do retorno. Padrão: 180.")),
       h("div", { class: "m-btnrow" }, btn("Salvar prazos", { cls: "m-btn--primary", onclick: function () { try { C.saveCfg({ return_days: ret.value, inactive_days: ina.value }); Med.toast("Prazos salvos."); } catch (e) { Med.err(e); } } })))));
     body.appendChild(Med.card("Dados do CRM na demonstração", h("p", null, "Contatos, tarefas e registros do CRM ficam apenas neste navegador, como o resto da demonstração. “Redefinir demonstração” também devolve o CRM ao estado inicial. Em uso real, estes dados ficam no servidor, com acesso por perfil e registro de atividade."), { sub: "Somente na demonstração" }));
+  };
+
+  /* cartão de atalho no Painel: resumo do CRM e acesso rápido (somente na demonstração) */
+  Med.crmPanel = function () {
+    if (!Med.user || A.mode !== "demo") return Promise.resolve(null);
+    return C.context().then(function (ctx) {
+      var t = ctx.t, due = myDue(ctx).slice().sort(function (a, b) { return a.due.localeCompare(b.due); });
+      var toConfirm = ctx.appts.filter(function (a) { return a.status === "solicitada" && a.date >= t && ctx.map[a.patient_id]; }).length;
+      var ret = ctx.items.filter(function (i) { return i.stage === "retorno"; }).length;
+      var week = U.addDays(t, -6), fresh = ctx.items.filter(function (i) { return C.dayOf(i.first_seen || i.created_at) >= week; }).length;
+      var late = due.filter(function (x) { return x.due < t; }).length;
+      var stats = [
+        ["#/crm/tarefas", String(due.length), "Tarefas de hoje", late ? Med.plural(late, "atrasada", "atrasadas") : "Nenhuma atrasada", late ? "is-late" : ""],
+        ["#/crm/funil", String(toConfirm), "Pedidos a confirmar", "Vindos do site", ""],
+        ["#/crm/funil", String(ret), "Retornos a agendar", "Prazo de " + ctx.cfg.return_days + " dias", ""]
+      ];
+      if (Med.profile() !== "parceiro") stats.push(["#/crm/funil", String(fresh), "Novos contatos", "Nos últimos 7 dias", ""]);
+      var glance = h("div", { class: "crm-glance" }, stats.map(function (s) {
+        return h("a", { class: "crm-glance__item " + s[4], href: s[0] }, h("strong", null, s[1]), h("span", null, s[2]), h("small", null, s[3]));
+      }));
+      var list = due.length ? h("ul", { class: "m-list crm-glance__list" }, due.slice(0, 3).map(function (x) {
+        var it = ctx.map[x.ref], isLate = x.due < t;
+        return h("li", null, h("div", null, h("b", null, x.title), h("small", null, (it ? it.name + " · " : "") + dueText(x.due, t))),
+          h("div", { class: "m-list__act" }, it ? h("a", { class: "m-btn m-btn--xs", href: "#/crm/contato/" + it.id, "aria-label": "Abrir a ficha de " + it.name }, icon("user"), h("span", null, "Ficha")) : null,
+            isLate ? Med.chip("Atrasada", "warn") : null));
+      })) : h("p", { class: "m-note m-note--flat" }, icon("check"), "Sem tarefas para hoje. Veja o funil para os próximos passos.");
+      var more = due.length > 3 ? h("p", { class: "crm-glance__more" }, "Mostrando 3 de " + due.length + ". As demais estão em Tarefas.") : null;
+      var go = h("div", { class: "m-btnrow" }, h("a", { class: "m-btn m-btn--primary m-btn--xs", href: "#/crm" }, icon("funnel"), h("span", null, "Abrir o CRM")),
+        h("a", { class: "m-btn m-btn--xs", href: "#/crm/tarefas" }, icon("check"), h("span", null, "Ver tarefas")));
+      return Med.card("CRM · relacionamento", h("div", { class: "m-stack" }, glance, list, more, go), { sub: Med.profile() === "parceiro" ? "Retornos e tarefas dos seus pacientes." : "Quem precisa de uma resposta, de um lembrete ou de um novo horário." });
+    }).catch(function () { return null; });
   };
 
   /* selo no menu: tarefas de hoje e atrasadas */

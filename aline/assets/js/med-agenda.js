@@ -98,7 +98,7 @@
     var hello = Med.firstName(Med.user.name), p = Med.profile();
     function render() {
       var from = U.addDays(today, -(days - 1));
-      return Promise.all([A.listAppointments({ from: U.addDays(today, -Math.max(days, 90)), to: U.addDays(today, 60) }), Med.can("finance") ? D.ensureFinance() : Promise.resolve()]).then(function (res) {
+      return Promise.all([A.listAppointments({ from: U.addDays(today, -Math.max(days, 90)), to: U.addDays(today, 60) }), Med.can("finance") ? D.ensureFinance() : Promise.resolve(), Med.crmPanel ? Med.crmPanel() : Promise.resolve(null)]).then(function (res) {
         if (Med.stale(token)) return;
         var all = res[0].filter(function (a) { return !docFilter || (a.doctor_id || "dr-aline") === docFilter; }), inP = all.filter(function (a) { return a.date >= from && a.date <= today; });
         var done = inP.filter(function (a) { return a.status === "realizada"; }), faltas = inP.filter(function (a) { return a.status === "faltou"; }), canc = inP.filter(function (a) { return a.status === "cancelada"; });
@@ -135,6 +135,8 @@
         if (pend.length) body.appendChild(Med.card("Pedidos para confirmar", h("ul", { class: "m-list" }, pend.slice(0, 5).map(function (a) {
           return h("li", null, h("div", null, h("b", null, pName(a)), h("small", null, U.fmtShort(a.date) + " às " + U.fmtTime(a.time) + " · " + (U.unitOf(U.apptUnit(a)) || {}).label + (docFilter ? "" : " · " + D.doctorName(a.doctor_id || "dr-aline")))), h("div", { class: "m-list__act" }, actions(a, render)));
         })), { sub: pend.length > 5 ? "Mostrando 5 de " + pend.length + ". Os demais estão na agenda." : "Origem: pedidos feitos pelo site.", cls: "m-card--accent" }));
+        /* atalho do CRM (demonstração) */
+        if (res[2]) body.appendChild(res[2]);
         /* gráficos */
         var step = days <= 14 ? 1 : 7, buckets = [], k, start = days <= 14 ? from : wk(from);
         for (k = start; k <= today; k = U.addDays(k, step)) buckets.push(k);
