@@ -284,7 +284,7 @@ async function entrarNoPortal() {
     <div style="margin-top:14px;display:grid;gap:8px"><button class="sec" id="sa">Sair</button></div></div></div>`;
   $("#sa").onclick = sair;
 }
-async function sair() { await sb.auth.signOut(); user = null; papeis = []; escritorio = null; identidade = null; location.hash = "#/"; rotear(); }
+async function sair() { await sb.auth.signOut(); user = null; papeis = []; escritorio = null; identidade = null; ultimoHistorico = null; location.hash = "#/"; rotear(); }
 
 // ====================== estrutura do portal ======================
 function portal({ nav, ativo, titulo, sub, corpo }) {
@@ -303,7 +303,7 @@ function portal({ nav, ativo, titulo, sub, corpo }) {
 // ====================== portal do despachante ======================
 const NAV_D = [["painel", "Painel", "home"], ["fila", "Fila de pacotes", "box"], ["andamento", "Em andamento", "refresh"], ["pendencias", "Pendências", "alert"],
   ["concluidas", "Transferências concluídas", "check"], ["solicitacoes", "Solicitações", "bell"], ["clientes", "Clientes", "users"], ["financeiro", "Financeiro", "card"],
-  ["documentos", "Documentos", "file"], ["relatorios", "Relatórios", "chart"], ["perfil", "Perfil e configurações", "user"]];
+  ["documentos", "Documentos", "file"], ["relatorios", "Relatórios", "chart"], ["historico", "Histórico de proprietários", "users"], ["perfil", "Perfil e configurações", "user"]];
 let pacotes = [], fotoUrl = {}, vincs = [];
 let naoLidas = new Set();   // conversas com mensagem do vendedor ainda não lida
 
@@ -1055,6 +1055,7 @@ async function despachante(sub, arg) {
   if (sub === "financeiro" || sub === "cobrancas") return paginaFinanceiro(P);
   if (sub === "documentos") return paginaDocumentos(P);
   if (sub === "relatorios") return paginaRelatorios(P);
+  if (sub === "historico") return paginaHistorico(P);
   if (sub === "clientes") return paginaClientes(P);
   if (sub === "chat") return paginaChat(arg, P);
   if (sub === "pacote") return paginaPacote(arg, P);
@@ -1261,6 +1262,89 @@ async function paginaPacote(token, P) {
   if (temRespostaNova(p)) sb.rpc("marcar_respostas_vistas", { p_token: token }).then(({ error }) => { if (!error) { (p.pendencias || []).forEach((x) => { x.resposta_nova = false; }); pintarAlertas(); } }, () => {});   // já está na tela: deixa de ser nova
   $("#pr").onclick = () => emitirRelatorio(p);
   ligarCopiar(f);
+}
+
+// ---------- histórico de proprietários (só empresa aprovada pelo VTG; o servidor confere tudo de novo) ----------
+const FINALIDADES_HIST = [["compra_venda", "Avaliar a compra ou a venda do veículo"], ["transferencia", "Conferir uma transferência em andamento"],
+  ["fraude", "Prevenir fraude"], ["judicial", "Exercer um direito em processo"]];
+let ultimoHistorico = null;   // só na memória: o resultado não é guardado em lugar nenhum
+let pedidoHistorico = null;   // o mesmo pedido repetido (sem resposta) não cobra de novo
+async function chamarHistorico(corpo) {
+  const { data, error } = await sb.functions.invoke("historico-proprietarios", { body: corpo });
+  if (!error) return data;
+  let j = null;
+  try { j = await error.context.json(); } catch { /* sem resposta legível */ }
+  throw Object.assign(new Error(j?.codigo ? j.message : "Não foi possível consultar agora. Tente mais tarde."), { respondeu: !!j?.codigo });
+}
+function resultadoHistorico(r) {
+  if (!r) return "";
+  const linhas = r.registros.map((x) => `<tr><td>${esc(x.data ? x.data.slice(0, 10) : x.ano || "Sem data")}</td><td>${esc([x.municipio, x.uf].filter(Boolean).join(" / "))}</td>
+    <td>${esc(x.nome || (x.tipo === "empresa" ? "Empresa" : "Pessoa física"))}</td><td>${esc(x.documento || "")}</td></tr>`).join("");
+  return `<div class="cartao" style="margin-top:14px"><h2>Placa ${esc(r.placa)}${r.veiculo ? " · " + esc(r.veiculo) : ""}</h2>
+    ${linhas ? `<div style="overflow:auto"><table class="tabela"><tr><th>Data</th><th>Cidade</th><th>Proprietário</th><th>Documento</th></tr>${linhas}</table></div>` : '<p>Nada consta.</p>'}
+    <p class="muted small">Consultado em ${esc(dt(r.consultado_em))}. Só nesta tela: não fica salvo e não pode ser repassado. ${esc(r.aviso || "")}</p></div>`;
+}
+async function paginaHistorico(P) {
+  const aqui = () => location.hash.startsWith("#/despachante/historico");
+  const pintar = (corpo) => P({ ativo: "historico", titulo: "Histórico de proprietários", sub: "Quem já teve o veículo registrado. Só para empresas aprovadas.", corpo });
+  const aviso1 = (t) => pintar(`<div class="cartao" style="max-width:620px">${esc(t)}</div>`);
+  aviso1("Carregando…");
+  let s;
+  try { s = await chamarHistorico({ acao: "situacao" }); }
+  catch (e) { if (aqui()) aviso1(e.respondeu ? e.message : "Ainda não disponível."); return; }
+  if (aqui()) telaHistorico(s, pintar, aviso1);
+}
+function telaHistorico(s, pintar, aviso1) {
+  const e = s.empresa, motivo = e?.motivo ? " " + e.motivo : "";
+  if (!s.disponivel) return aviso1("A consulta de histórico ainda não está disponível.");
+  if (e?.situacao === "pendente") return aviso1("O cadastro da sua empresa está em análise. Você será liberado depois da conferência.");
+  if (e?.situacao === "suspensa") return aviso1("O acesso desta empresa está suspenso." + motivo + " Fale com o VTG.");
+
+  if (!e || e.situacao === "recusada" || !s.aceitou_vigente) {   // cadastro, correção ou termo novo
+    pintar(`<div class="cartao" style="max-width:620px"><h2>Cadastro da empresa</h2>
+      ${e?.situacao === "recusada" ? `<div class="msg err">Cadastro recusado.${esc(motivo)}</div>` : ""}
+      <form id="hc"><label>CNPJ</label><input name="cnpj" required maxlength="18" autocomplete="off" value="${esc(e?.cnpj || "")}">
+      <label>Razão social</label><input name="razao" required minlength="2" maxlength="160" value="${esc(e?.razao_social || "")}">
+      <label>${esc(s.termo.titulo)}</label><div class="small" style="white-space:pre-wrap;max-height:260px;overflow:auto;border:1px solid var(--stroke);border-radius:10px;padding:10px 12px">${esc(s.termo.texto)}</div>
+      <label style="display:flex;gap:8px;align-items:flex-start;color:var(--txt)"><input type="checkbox" name="aceite" required style="width:auto">Li e aceito o termo em nome da empresa.</label>
+      <div style="margin-top:14px"><button type="submit">Enviar cadastro</button></div><div id="ah"></div></form></div>`);
+    $("#hc").onsubmit = async (ev) => {
+      ev.preventDefault();
+      const f = ev.target, bt = f.querySelector("button");
+      const cnpj = f.cnpj.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (cnpj.length !== 14) return msg($("#ah"), "O CNPJ tem 14 caracteres.");
+      bt.disabled = true; msg($("#ah"), "");
+      try {
+        const novo = await chamarHistorico({ acao: "cadastrar", cnpj, razao_social: f.razao.value.trim(), aceite: true, termo_versao: s.termo.versao });
+        telaHistorico(novo, pintar, aviso1);
+      } catch (err) { msg($("#ah"), err.message); bt.disabled = false; }
+    };
+    return;
+  }
+
+  pintar(`<div class="cartao" style="max-width:620px"><h2>Consultar</h2>
+    <p class="muted small" style="margin-top:0">${esc(e.razao_social)}. Até ${esc(s.limite_dia)} consultas em 24 horas; cada uma tem custo e fica registrada.</p>
+    <form id="hq"><label>Placa</label><input name="placa" required maxlength="8" autocomplete="off" style="text-transform:uppercase">
+    <label>Para que você vai usar</label><select name="finalidade" required><option value="">Escolha a finalidade</option>${FINALIDADES_HIST.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join("")}</select>
+    <div style="margin-top:14px"><button type="submit">Consultar</button></div><div id="ah"></div></form></div><div id="hr">${resultadoHistorico(ultimoHistorico)}</div>`);
+  $("#hq").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const f = ev.target, bt = f.querySelector("button");
+    const placa = f.placa.value.toUpperCase().replace(/[^A-Z0-9]/g, ""), finalidade = f.finalidade.value;
+    if (!/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/.test(placa)) return msg($("#ah"), "Placa inválida.");
+    if (!confirm(`Consultar o histórico de proprietários da placa ${placa}? A consulta tem custo.`)) return;
+    if (pedidoHistorico?.de !== placa + finalidade) pedidoHistorico = { de: placa + finalidade, id: crypto.randomUUID() };
+    bt.disabled = true; bt.textContent = "Consultando…"; msg($("#ah"), "");
+    try {
+      ultimoHistorico = await chamarHistorico({ acao: "consultar", placa, finalidade, pedido: pedidoHistorico.id });
+      pedidoHistorico = null;
+      if (f.isConnected) $("#hr").innerHTML = resultadoHistorico(ultimoHistorico);
+    } catch (err) {
+      if (err.respondeu) pedidoHistorico = null;
+      if (f.isConnected) msg($("#ah"), err.message);
+    }
+    bt.disabled = false; bt.textContent = "Consultar";
+  };
 }
 
 function paginaPerfil(P) {
