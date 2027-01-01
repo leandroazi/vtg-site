@@ -132,12 +132,15 @@ const ESTADOS = {
   indisponivel: ["b-gray", "Indisponível", "O sistema de validação está temporariamente inacessível. Tente de novo em instantes."],
 };
 async function pubLaudo(id) {
-  pubShell("Verificação de laudo", '<div class="cartao muted">Verificando…</div>');
+  // o número diz o que é: laudo (LC) ou relatório de histórico de proprietários (HP)
+  const historico = /^VTG-HP-/.test(id);
+  const pagina = historico ? "Verificação de documento" : "Verificação de laudo";
+  pubShell(pagina, '<div class="cartao muted">Verificando…</div>');
   const j = await api("laudo=" + encodeURIComponent(id));
   const [cls, titulo, texto] = ESTADOS[j.estado] || ESTADOS.indisponivel;
-  let h = `<div class="cartao" style="margin-bottom:14px"><span class="badge-st ${cls}">${titulo}</span><h1 style="margin-top:12px">Laudo cautelar veicular</h1><p class="muted">${texto}</p></div>`;
+  let h = `<div class="cartao" style="margin-bottom:14px"><span class="badge-st ${cls}">${titulo}</span><h1 style="margin-top:12px">${historico ? "Histórico de proprietários" : "Laudo cautelar veicular"}</h1><p class="muted">${texto}</p></div>`;
   if (j.id) h += `<div class="cartao"><h2>Dados da emissão</h2>${kv([["ID do documento", j.id], ["Placa", j.placa], ["Veículo", j.veiculo], ["Emitido em", dt(j.emitidoEm)], ["Responsável pela emissão", j.emissor], ["Versão", j.versao], ["Substituído por", j.substituidoPor], ["Verificado em", dt(j.verificadoEm)]])}</div>`;
-  pubShell("Verificação de laudo", h, "A validação comprova que o documento foi emitido pelo VTG e confere com o registro de emissão. Ela não atesta a ausência de defeitos ou restrições do veículo. Por privacidade, a placa é exibida parcialmente.");
+  pubShell(pagina, h, "A validação comprova que o documento foi emitido pelo VTG e confere com o registro de emissão. " + (historico ? "Esta página não mostra proprietários nem outros dados da consulta." : "Ela não atesta a ausência de defeitos ou restrições do veículo.") + " Por privacidade, a placa é exibida parcialmente.");
 }
 const ESTADOS_RECIBO = {
   autentico: ["b-ok", "Confere", "Este recibo está registrado no VTG. Compare o número, o valor e os nomes abaixo com o documento que você recebeu."],
